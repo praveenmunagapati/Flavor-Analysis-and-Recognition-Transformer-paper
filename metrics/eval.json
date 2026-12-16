@@ -1,0 +1,10 @@
+{
+  "accuracy": 0.9473684210526315,
+  "macro_f1": 0.9492063492063492,
+  "macro_precision": 0.96,
+  "macro_recall": 0.95,
+  "weighted_f1": 0.9465329991645781,
+  "macro_auroc": 0.9916666666666668,
+  "ms_per_molecule": 11.4575373499017,
+  "n_test": 38
+}

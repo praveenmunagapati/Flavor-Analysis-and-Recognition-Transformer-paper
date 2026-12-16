@@ -1,0 +1,190 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: python -m src.prepare
+    deps:
+    - path: data/sample_molecules.csv
+      hash: md5
+      md5: 10176a8ced6465ae4e23cce77999861f
+      size: 17345
+    - path: src/prepare.py
+      hash: md5
+      md5: c914f1009b49667938c3f4ae19785dfa
+      size: 5796
+    params:
+      params.yaml:
+        data:
+          source: sample
+          use_alt_test: false
+          val_size: 0.15
+          test_size: 0.15
+          seed: 42
+    outs:
+    - path: data/prepared
+      hash: md5
+      md5: f26af7a780745c7539a8a1865af8b755.dir
+      size: 17455
+      nfiles: 3
+  baseline:
+    cmd: python -m src.baseline
+    deps:
+    - path: data/prepared
+      hash: md5
+      md5: f26af7a780745c7539a8a1865af8b755.dir
+      size: 17455
+      nfiles: 3
+    - path: src/baseline.py
+      hash: md5
+      md5: 88bdc854bfa9167bbfd4099d2c2f04b5
+      size: 5815
+    - path: src/features.py
+      hash: md5
+      md5: 5317115eda379527c6a51b8098a0ff1c
+      size: 4783
+    params:
+      params.yaml:
+        baseline:
+          model: xgboost
+          tune: false
+          n_estimators: 150
+          max_depth: 10
+          learning_rate: 0.1
+          subsample: 0.8
+          seed: 101
+        features:
+          smiles_col: canonical
+          augmentation: false
+          augmentation_factor: 10
+          augment_val: false
+          fp_bits: 1024
+          fp_radius: 2
+    outs:
+    - path: metrics/baseline.json
+      hash: md5
+      md5: f92a6a593c3704e56ab05765c7ff9b6c
+      size: 191
+  train:
+    cmd: python -m src.train
+    deps:
+    - path: data/prepared
+      hash: md5
+      md5: f26af7a780745c7539a8a1865af8b755.dir
+      size: 17455
+      nfiles: 3
+    - path: src/features.py
+      hash: md5
+      md5: 5317115eda379527c6a51b8098a0ff1c
+      size: 4783
+    - path: src/mlflow_model.py
+      hash: md5
+      md5: 22cfbaa1f9968dc210f9b13762613b8e
+      size: 793
+    - path: src/model.py
+      hash: md5
+      md5: b50f9b5ec51062eced63ba01dd0e5cae
+      size: 3771
+    - path: src/train.py
+      hash: md5
+      md5: ec0f4209f86f29bee8db4354c00c9aed
+      size: 8200
+    params:
+      params.yaml:
+        features:
+          smiles_col: canonical
+          augmentation: false
+          augmentation_factor: 10
+          augment_val: false
+          fp_bits: 1024
+          fp_radius: 2
+        train:
+          model_checkpoint: seyonec/SMILES_tokenized_PubChem_shard00_160k
+          max_length: 256
+          epochs: 4
+          lr: 0.0001
+          batch_size: 16
+          weight_decay: 0.01
+          class_weights: false
+          fp16: true
+          quantize_onnx: true
+          seed: 42
+          max_steps: -1
+    outs:
+    - path: models
+      hash: md5
+      md5: 62b6da7132c97c36064e30fc5fdb1d8f.dir
+      size: 417760885
+      nfiles: 7
+  evaluate:
+    cmd: python -m src.evaluate
+    deps:
+    - path: data/prepared
+      hash: md5
+      md5: f26af7a780745c7539a8a1865af8b755.dir
+      size: 17455
+      nfiles: 3
+    - path: models
+      hash: md5
+      md5: 62b6da7132c97c36064e30fc5fdb1d8f.dir
+      size: 417760885
+      nfiles: 7
+    - path: src/evaluate.py
+      hash: md5
+      md5: 25e77deef9e82fbac6ee9c2c7a66448c
+      size: 4864
+    - path: src/features.py
+      hash: md5
+      md5: 5317115eda379527c6a51b8098a0ff1c
+      size: 4783
+    - path: src/predictor.py
+      hash: md5
+      md5: 00d8b674e9911fc728a2b710048e3565
+      size: 4813
+    params:
+      params.yaml:
+        eval:
+          batch_size: 32
+          confidence_voting: false
+          min_votes: 10
+        features:
+          smiles_col: canonical
+          augmentation: false
+          augmentation_factor: 10
+          augment_val: false
+          fp_bits: 1024
+          fp_radius: 2
+    outs:
+    - path: metrics/eval.json
+      hash: md5
+      md5: 3888f67118c029c76a3431128e406187
+      size: 259
+    - path: metrics/per_taste.txt
+      hash: md5
+      md5: 0bd71f3db0624eb934fcaa06df1be1a5
+      size: 706
+  gate:
+    cmd: python -m src.gate
+    deps:
+    - path: metrics/baseline.json
+      hash: md5
+      md5: f92a6a593c3704e56ab05765c7ff9b6c
+      size: 191
+    - path: metrics/eval.json
+      hash: md5
+      md5: 3888f67118c029c76a3431128e406187
+      size: 259
+    - path: src/gate.py
+      hash: md5
+      md5: 4f1e55372f1cbd21d5bf8626ef7147c9
+      size: 1963
+    params:
+      params.yaml:
+        gate:
+          min_accuracy: 0.7
+          min_macro_f1: 0.55
+          max_gap_to_baseline: 0.1
+          register: true
+    outs:
+    - path: metrics/gate.json
+      hash: md5
+      md5: 49e8fde6b7e7b5986ed22e8bdf82597a
+      size: 180

@@ -1,0 +1,19 @@
+              precision    recall  f1-score   support
+
+      bitter     0.8000    1.0000    0.8889         8
+        sour     1.0000    1.0000    1.0000         7
+       sweet     1.0000    0.7500    0.8571         8
+       umami     1.0000    1.0000    1.0000         8
+   undefined     1.0000    1.0000    1.0000         7
+
+    accuracy                         0.9474        38
+   macro avg     0.9600    0.9500    0.9492        38
+weighted avg     0.9579    0.9474    0.9465        38
+
+
+Per-class One-vs-Rest AUROC:
+  bitter       AUROC=0.9875 (n=8)
+  sour         AUROC=1.0000 (n=7)
+  sweet        AUROC=0.9708 (n=8)
+  umami        AUROC=1.0000 (n=8)
+  undefined    AUROC=1.0000 (n=7)

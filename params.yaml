@@ -1,0 +1,56 @@
+# All tunable settings live here. DVC tracks this file, so changing a value
+# and running `dvc repro` re-runs only the stages that depend on it.
+#
+# Presets:
+#   CI / fast smoke test:   data.source=sample, features.augmentation=false, train.epochs=4, train.lr=1.0e-4
+#   FART Canonical (paper): data.source=fart,   features.augmentation=false, train.epochs=20, train.lr=1.0e-5
+#   FART Augmented (paper): data.source=fart,   features.augmentation=true,  eval.confidence_voting=true, train.epochs=2, train.lr=1.0e-5
+#   Matters Arising clean:  data.source=fart_sanitized, features.augmentation=true, train.epochs=2, train.lr=1.0e-5
+
+data:
+  source: sample            # sample | fart | fart_sanitized | fart_alt
+  use_alt_test: false       # true = evaluate on fart-lab alternate standardization test set (2,237 mols)
+  val_size: 0.15            # used when splitting datasets without official val/test splits
+  test_size: 0.15           # used when splitting datasets without official val/test splits
+  seed: 42
+
+features:
+  smiles_col: canonical     # canonical | standardized
+  augmentation: false       # true = up to 10x random SMILES enumeration per molecule (paper "FART augmented")
+  augmentation_factor: 10   # number of random SMILES per molecule
+  augment_val: false        # whether to also augment validation split
+  fp_bits: 1024             # Morgan fingerprint size for tree baseline (paper: 1024)
+  fp_radius: 2              # Morgan fingerprint radius (paper: 2)
+
+baseline:
+  model: xgboost            # xgboost | random_forest
+  tune: false               # true = full paper hyperparameter grid on val set; false = fast defaults
+  n_estimators: 150
+  max_depth: 10
+  learning_rate: 0.1
+  subsample: 0.8
+  seed: 101
+
+train:
+  model_checkpoint: seyonec/SMILES_tokenized_PubChem_shard00_160k
+  max_length: 256           # max FartDB SMILES is 282 chars (~150 tokens); 512 matches paper notebook
+  epochs: 4                 # use 20 for canonical FART, 2 for 10x augmented FART
+  lr: 1.0e-4                # use 1.0e-5 for full FartDB (paper Methods); 1.0e-4 converges fast on sample
+  batch_size: 16            # paper: 16
+  weight_decay: 0.01        # paper: 0.01
+  class_weights: false      # true = inverse-frequency CrossEntropyLoss weights (CustomTrainer)
+  fp16: true                # enabled automatically when CUDA is available
+  quantize_onnx: true       # INT8 dynamic quantization: ~80 MB (<100 MB GitHub limit, ~240 MB RAM on Render)
+  seed: 42
+  max_steps: -1             # >0 caps training steps (useful for quick smoke tests)
+
+eval:
+  batch_size: 32
+  confidence_voting: false  # true = 10-SMILES consensus voting (paper "FART augmented + confidence")
+  min_votes: 10             # required unanimous votes out of augmentation_factor
+
+gate:                       # release gate checked by src/gate.py (and CI)
+  min_accuracy: 0.70        # raise to 0.85+ for full FartDB reproduction
+  min_macro_f1: 0.55        # guards minority classes (umami/sour) against majority collapse
+  max_gap_to_baseline: 0.10 # FART accuracy may not trail XGBoost baseline by more than this margin
+  register: true            # register passing models in the MLflow model registry
