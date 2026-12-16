@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: fart-taste-predictor
+    runtime: docker
+    plan: free
+    branch: deploy
+    healthCheckPath: /health
+    autoDeployTrigger: commit

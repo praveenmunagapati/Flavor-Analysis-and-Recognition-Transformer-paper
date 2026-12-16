@@ -1,0 +1,18 @@
+{
+  "labels": [
+    "bitter",
+    "sour",
+    "sweet",
+    "umami",
+    "undefined"
+  ],
+  "model_checkpoint": "seyonec/SMILES_tokenized_PubChem_shard00_160k",
+  "max_length": 256,
+  "pad_token_id": 0,
+  "pad_token": "[PAD]",
+  "mlflow_run_id": "706fbb71cbf44230b4f293562a0af70a",
+  "data_source": "sample",
+  "augmentation": false,
+  "quantized_onnx": true,
+  "onnx_file": "model.onnx"
+}
