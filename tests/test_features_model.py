@@ -92,3 +92,36 @@ def test_serving_modules_have_no_heavy_top_level_imports():
             elif isinstance(node, ast.ImportFrom) and node.module:
                 top_imports.add(node.module.split(".")[0])
         assert not (top_imports & forbidden), f"{path} imports {top_imports & forbidden} at top level"
+
+
+def test_load_tokenizer_supports_tokenizers_v1_api(monkeypatch, tmp_path):
+    import sys
+    from types import SimpleNamespace
+
+    import src.predictor as pred
+
+    class FakeV1Tokenizer:
+        def __init__(self):
+            self.truncation = None
+            self.padding = None
+
+        def compile(self):
+            return {"compiled": True, "truncation": self.truncation, "padding": self.padding}
+
+    fake = FakeV1Tokenizer()
+    monkeypatch.setattr(pred.Tokenizer, "from_file", staticmethod(lambda _p: fake))
+    monkeypatch.setitem(
+        sys.modules,
+        "tokenizers",
+        SimpleNamespace(
+            Tokenizer=pred.Tokenizer,
+            Truncation=lambda **kw: ("trunc", kw),
+            Padding=lambda **kw: ("pad", kw),
+        ),
+    )
+    out = pred._load_tokenizer(tmp_path / "tokenizer.json", max_length=128, pad_id=0, pad_token="[PAD]")
+    assert out == {
+        "compiled": True,
+        "truncation": ("trunc", {"max_length": 128}),
+        "padding": ("pad", {"pad_id": 0, "pad_token": "[PAD]"}),
+    }

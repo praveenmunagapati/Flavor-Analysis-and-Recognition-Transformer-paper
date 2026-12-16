@@ -22,6 +22,21 @@ def resolve_model_dir(model_dir: str | Path = "models") -> Path:
     return p
 
 
+def _load_tokenizer(tokenizer_path: Path, max_length: int, pad_id: int, pad_token: str):
+    """Load tokenizer.json and configure truncation/padding across tokenizers 0.x and 1.0+."""
+    tok = Tokenizer.from_file(str(tokenizer_path))
+    if hasattr(tok, "enable_truncation"):
+        tok.enable_truncation(max_length=max_length)
+        tok.enable_padding(pad_id=pad_id, pad_token=pad_token)
+        return tok
+    # tokenizers >= 1.0 replaced enable_* mutators with Truncation/Padding properties + compile().
+    from tokenizers import Padding, Truncation
+
+    tok.truncation = Truncation(max_length=max_length)
+    tok.padding = Padding(pad_id=pad_id, pad_token=pad_token)
+    return tok.compile()
+
+
 class Predictor:
     def __init__(self, model_dir: str | Path = "models"):
         d = resolve_model_dir(model_dir)
@@ -33,9 +48,12 @@ class Predictor:
         self.pad_id: int = int(self.config.get("pad_token_id", 1))
         self.pad_token: str = str(self.config.get("pad_token", "<pad>"))
 
-        self.tokenizer = Tokenizer.from_file(str(d / "tokenizer" / "tokenizer.json"))
-        self.tokenizer.enable_truncation(max_length=self.max_length)
-        self.tokenizer.enable_padding(pad_id=self.pad_id, pad_token=self.pad_token)
+        self.tokenizer = _load_tokenizer(
+            d / "tokenizer" / "tokenizer.json",
+            max_length=self.max_length,
+            pad_id=self.pad_id,
+            pad_token=self.pad_token,
+        )
 
         onnx_file = self.config.get("onnx_file", "model.onnx")
         opts = ort.SessionOptions()
