@@ -1,0 +1,2157 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FART MLOps – Paper-to-Production Interactive Presentation</title>
+
+  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      --bg-canvas: #f8fafc;
+      --bg-surface: #ffffff;
+      --bg-surface-muted: #f1f5f9;
+      --bg-bar: rgba(248, 250, 252, 0.85);
+      --border-subtle: rgba(15, 23, 42, 0.09);
+      --border-strong: rgba(15, 23, 42, 0.18);
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+    }
+
+    html.dark {
+      --bg-canvas: #0b1120;
+      --bg-surface: #111827;
+      --bg-surface-muted: #172033;
+      --bg-bar: rgba(11, 17, 32, 0.82);
+      --border-subtle: rgba(148, 163, 184, 0.13);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 12px 32px -16px rgba(0, 0, 0, 0.6);
+      --code-bg: #070b14;
+      --code-text: #e2e8f0;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    /* Subtle ambient background */
+    .ambient-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(ellipse 55% 45% at 12% 10%, rgba(59, 130, 246, 0.09), transparent 70%),
+        radial-gradient(ellipse 50% 45% at 88% 88%, rgba(16, 185, 129, 0.08), transparent 70%);
+    }
+    html:not(.dark) .ambient-layer {
+      background:
+        radial-gradient(ellipse 55% 45% at 12% 10%, rgba(59, 130, 246, 0.06), transparent 70%),
+        radial-gradient(ellipse 50% 45% at 88% 88%, rgba(16, 185, 129, 0.05), transparent 70%);
+    }
+
+    /* Fixed Top & Bottom Bars */
+    .chrome-bar {
+      background: var(--bg-bar);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-color: var(--border-subtle);
+      transition: background-color 0.25s ease, border-color 0.25s ease;
+    }
+
+    /* Crisp Surface Cards */
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-card);
+      transition: border-color 0.2s ease, transform 0.2s ease, background-color 0.25s ease, box-shadow 0.2s ease;
+    }
+    .card-muted {
+      background: var(--bg-surface-muted);
+      border: 1px solid var(--border-subtle);
+    }
+    .card-hover:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+
+    /* Slide Viewport Discipline */
+    .stage {
+      position: relative;
+      z-index: 1;
+      width: 100vw;
+      height: 100vh;
+      padding: 68px 28px 72px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .slide {
+      position: absolute;
+      width: min(1160px, calc(100vw - 48px));
+      height: calc(100vh - 140px);
+      max-height: 680px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(22px);
+      transition: opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1), transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+      overflow-y: auto;
+      scrollbar-width: thin;
+      padding: 4px 2px;
+    }
+
+    .slide.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(0);
+    }
+    .slide.prev {
+      opacity: 0;
+      transform: translateX(-22px);
+    }
+
+    @media (max-width: 768px) {
+      .stage { padding: 64px 16px 68px 16px; }
+      .slide {
+        width: calc(100vw - 32px);
+        height: calc(100vh - 132px);
+        max-height: none;
+        justify-content: flex-start;
+        padding-top: 8px;
+      }
+    }
+
+    /* Typography clamp utilities */
+    .slide-title {
+      font-size: clamp(1.45rem, 2.3vw, 2.2rem);
+      line-height: 1.18;
+      letter-spacing: -0.025em;
+      font-weight: 800;
+    }
+    .slide-subtitle {
+      font-size: clamp(0.875rem, 1.12vw, 1rem);
+      line-height: 1.5;
+      color: var(--text-secondary);
+    }
+
+    /* Mono File Pill */
+    .file-pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 500;
+      padding: 0.2rem 0.55rem;
+      border-radius: 0.4rem;
+      background: rgba(59, 130, 246, 0.11);
+      color: #60a5fa;
+      border: 1px solid rgba(59, 130, 246, 0.22);
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+    }
+    html:not(.dark) .file-pill {
+      background: rgba(37, 99, 235, 0.07);
+      color: #1d4ed8;
+      border-color: rgba(37, 99, 235, 0.18);
+    }
+
+    /* Gate Glow States */
+    .gate-active-pass {
+      border-color: #10b981 !important;
+      box-shadow: 0 0 0 1px #10b981, 0 10px 28px -10px rgba(16, 185, 129, 0.35) !important;
+    }
+    .gate-active-fail {
+      border-color: #f43f5e !important;
+      box-shadow: 0 0 0 1px #f43f5e, 0 10px 28px -10px rgba(244, 63, 94, 0.35) !important;
+    }
+
+    /* Confidence Bar */
+    .conf-fill {
+      transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Code Block */
+    .code-box {
+      background: var(--code-bg);
+      color: var(--code-text);
+      font-family: 'JetBrains Mono', monospace;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-layer" aria-hidden="true"></div>
+
+  <!-- ===================================================================== -->
+  <!-- FIXED TOP HEADER (56px)                                               -->
+  <!-- ===================================================================== -->
+  <header class="chrome-bar fixed top-0 left-0 right-0 h-14 z-40 border-b px-4 sm:px-6 flex items-center justify-between">
+    <div class="flex items-center gap-3 min-w-0">
+      <button id="brandHomeBtn" type="button" class="flex items-center gap-2 cursor-pointer group shrink-0" title="Go to Slide 1">
+        <span class="w-7 h-7 rounded-lg bg-gradient-to-br from-blue-500 to-emerald-500 text-white flex items-center justify-center shadow-sm">
+          <!-- Benzene / Molecular hexagon icon -->
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 3 19.8 7.5 19.8 16.5 12 21 4.2 16.5 4.2 7.5"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+        </span>
+        <span class="font-extrabold text-sm tracking-tight">FART MLOps</span>
+      </button>
+
+      <span class="hidden sm:inline-block w-px h-4 bg-slate-500/25"></span>
+
+      <span id="chapterBadge" class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20 truncate">
+        Chapter 1 · Vision &amp; Foundation
+      </span>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <span id="topCounter" class="font-mono text-xs font-semibold px-2.5 py-1 rounded-lg card-muted" style="color: var(--text-secondary);">
+        01 / 20
+      </span>
+
+      <button id="themeBtn" type="button" title="Toggle Theme (T)" class="w-8 h-8 rounded-lg card flex items-center justify-center hover:border-blue-500/50 cursor-pointer" style="color: var(--text-secondary);">
+        <span id="themeIcon"></span>
+      </button>
+
+      <button id="gridBtn" type="button" title="Slide Overview (G)" class="h-8 px-2.5 rounded-lg card flex items-center gap-1.5 text-xs font-semibold hover:border-blue-500/50 cursor-pointer" style="color: var(--text-secondary);">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+        <span class="hidden md:inline">Overview</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN SLIDE STAGE                                                      -->
+  <!-- ===================================================================== -->
+  <main id="stage" class="stage" role="region" aria-label="FART MLOps Presentation">
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 1: TITLE HERO                                                 -->
+    <!-- =================================================================== -->
+    <section class="slide active" data-chapter="Chapter 1 · Vision & Foundation" data-title="FART MLOps – Paper to Production">
+      <div class="relative flex flex-col items-center text-center max-w-4xl mx-auto py-4">
+        <!-- Molecular Pipeline SVG Accent -->
+        <svg class="w-72 h-16 mb-4 opacity-90" viewBox="0 0 360 64" fill="none" aria-hidden="true">
+          <line x1="28" y1="32" x2="332" y2="32" stroke="url(#heroLine)" stroke-width="1.5" stroke-dasharray="4 4"/>
+          <polygon points="56,18 68,25 68,39 56,46 44,39 44,25" stroke="#3b82f6" stroke-width="2" fill="rgba(59,130,246,0.14)"/>
+          <circle cx="138" cy="32" r="7" fill="#6366f1"/>
+          <circle cx="222" cy="32" r="7" fill="#10b981"/>
+          <circle cx="304" cy="32" r="7" fill="#8b5cf6"/>
+          <defs>
+            <linearGradient id="heroLine" x1="28" y1="32" x2="332" y2="32" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#3b82f6"/><stop offset="0.35" stop-color="#6366f1"/><stop offset="0.7" stop-color="#10b981"/><stop offset="1" stop-color="#8b5cf6"/>
+            </linearGradient>
+          </defs>
+        </svg>
+
+        <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full border border-blue-500/30 bg-blue-500/10 text-blue-400 text-xs font-bold tracking-wide uppercase mb-5">
+          FART · Chemical Language Model · Paper-to-Production
+        </div>
+
+        <h1 class="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight leading-tight">
+          Flavor Analysis &amp;<br/>
+          <span class="bg-gradient-to-r from-blue-500 via-indigo-400 to-emerald-400 bg-clip-text text-transparent">Recognition Transformer</span>
+        </h1>
+
+        <p class="mt-5 text-base sm:text-lg max-w-2xl leading-relaxed" style="color: var(--text-secondary);">
+          End-to-End MLOps Reproduction of Zimmermann et al. (<span class="italic">npj Science of Food</span> 2025) &amp; 2026 <span class="italic">Matters Arising</span> Critique — Served via <span class="font-semibold text-emerald-400">INT8 ONNX + FastAPI</span>
+        </p>
+
+        <!-- 4-Stage Pill Strip -->
+        <div class="mt-8 flex flex-wrap items-center justify-center gap-2 sm:gap-3 px-4 py-2.5 rounded-2xl card">
+          <span class="px-3 py-1 rounded-lg bg-blue-500/15 text-blue-400 text-xs font-bold">Research</span>
+          <span class="text-xs" style="color: var(--text-muted);">→</span>
+          <span class="px-3 py-1 rounded-lg bg-indigo-500/15 text-indigo-400 text-xs font-bold">Build</span>
+          <span class="text-xs" style="color: var(--text-muted);">→</span>
+          <span class="px-3 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 text-xs font-bold">Deploy</span>
+          <span class="text-xs" style="color: var(--text-muted);">→</span>
+          <span class="px-3 py-1 rounded-lg bg-purple-500/15 text-purple-400 text-xs font-bold">Operate</span>
+        </div>
+
+        <button id="startCtaBtn" type="button" class="mt-8 inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold shadow-lg shadow-blue-600/25 transition cursor-pointer">
+          <span>Start Presentation</span>
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 2: THE FDE MODEL                                              -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 1 · Vision & Foundation" data-title="The FDE Operating Model">
+      <div class="mb-7">
+        <div class="text-xs font-mono uppercase tracking-widest text-blue-400 font-semibold mb-1.5">02 · Operating Model</div>
+        <h2 class="slide-title">The 4 Phases of Forward Deployment Engineering</h2>
+        <p class="slide-subtitle mt-1.5">Taking a peer-reviewed food science transformer from Colab notebooks to a monitored cloud API.</p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="card card-hover rounded-2xl p-6 border-t-2 border-t-blue-500 flex flex-col justify-between">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-blue-500/12 text-blue-400 flex items-center justify-center mb-4">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+            </div>
+            <div class="font-mono text-[11px] font-bold text-blue-400 mb-1">PHASE 01</div>
+            <h3 class="text-lg font-extrabold mb-2">Research</h3>
+            <p class="text-sm leading-relaxed" style="color: var(--text-secondary);">
+              Audit FART (ChemBERTa) &amp; 2026 <span class="italic">Matters Arising</span> critique; fix 5 upstream notebook bugs and verify Table 1 targets.
+            </p>
+          </div>
+          <div class="mt-5 pt-3 border-t text-xs font-mono" style="border-color: var(--border-subtle); color: var(--text-muted);">Paper → ChemBERTa</div>
+        </div>
+
+        <div class="card card-hover rounded-2xl p-6 border-t-2 border-t-indigo-500 flex flex-col justify-between">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-indigo-500/12 text-indigo-400 flex items-center justify-center mb-4">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            </div>
+            <div class="font-mono text-[11px] font-bold text-indigo-400 mb-1">PHASE 02</div>
+            <h3 class="text-lg font-extrabold mb-2">Build</h3>
+            <p class="text-sm leading-relaxed" style="color: var(--text-secondary);">
+              Build a 5-stage DVC pipeline across 4 datasets, benchmark against XGBoost Morgan FP, enforce a Release Gate, and export INT8 ONNX.
+            </p>
+          </div>
+          <div class="mt-5 pt-3 border-t text-xs font-mono" style="border-color: var(--border-subtle); color: var(--text-muted);">DVC · MLflow · ONNX</div>
+        </div>
+
+        <div class="card card-hover rounded-2xl p-6 border-t-2 border-t-emerald-500 flex flex-col justify-between">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/12 text-emerald-400 flex items-center justify-center mb-4">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </div>
+            <div class="font-mono text-[11px] font-bold text-emerald-400 mb-1">PHASE 03</div>
+            <h3 class="text-lg font-extrabold mb-2">Deploy</h3>
+            <p class="text-sm leading-relaxed" style="color: var(--text-secondary);">
+              Run ruff &amp; 19 pytest tests (incl. ONNX parity), build a PyTorch-free Docker image, and push <code class="font-mono text-xs">@champion</code> to Render.
+            </p>
+          </div>
+          <div class="mt-5 pt-3 border-t text-xs font-mono" style="border-color: var(--border-subtle); color: var(--text-muted);">CI/CD · Docker · Render</div>
+        </div>
+
+        <div class="card card-hover rounded-2xl p-6 border-t-2 border-t-purple-500 flex flex-col justify-between">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-purple-500/12 text-purple-400 flex items-center justify-center mb-4">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            </div>
+            <div class="font-mono text-[11px] font-bold text-purple-400 mb-1">PHASE 04</div>
+            <h3 class="text-lg font-extrabold mb-2">Operate</h3>
+            <p class="text-sm leading-relaxed" style="color: var(--text-secondary);">
+              Log non-sensitive molecular telemetry, detect structural &amp; confidence drift with Evidently, and promote or roll back via MLflow.
+            </p>
+          </div>
+          <div class="mt-5 pt-3 border-t text-xs font-mono" style="border-color: var(--border-subtle); color: var(--text-muted);">Evidently · Runbook</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 3: THE SCIENTIFIC & DOMAIN PROBLEM                            -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 1 · Vision & Foundation" data-title="Customer Problem — Taste Screening">
+      <div class="flex flex-wrap items-end justify-between gap-3 mb-7">
+        <div>
+          <div class="text-xs font-mono uppercase tracking-widest text-blue-400 font-semibold mb-1.5">03 · Problem Framing</div>
+          <h2 class="slide-title">Domain Problem — Virtual Taste Screening</h2>
+        </div>
+        <span class="file-pill">docs/brief.md</span>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <!-- Left: Challenge -->
+        <div class="lg:col-span-5 card rounded-2xl p-7 flex flex-col justify-between border-l-4 border-l-rose-500">
+          <div>
+            <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-rose-500/10 text-rose-400 text-xs font-bold mb-4">
+              Sensory &amp; Modeling Bottlenecks
+            </div>
+            <h3 class="text-xl font-extrabold leading-snug mb-3">
+              Screening candidate molecules in wet labs doesn't scale.
+            </h3>
+            <p class="text-sm leading-relaxed mb-5" style="color: var(--text-secondary);">
+              Formulation scientists and nutraceutical researchers evaluate thousands of small molecules for taste profiles before human panels.
+            </p>
+            <ul class="space-y-3 text-sm" style="color: var(--text-secondary);">
+              <li class="flex items-start gap-2.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-rose-400 mt-2 shrink-0"></span>
+                <span><strong>Binary predictors fall short:</strong> sweet-only models miss bitter off-notes and umami activity.</span>
+              </li>
+              <li class="flex items-start gap-2.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-rose-400 mt-2 shrink-0"></span>
+                <span><strong>Severe imbalance:</strong> in FartDB train (10,517), <code class="font-mono text-xs">sweet</code> is 62.9% while <code class="font-mono text-xs">umami</code> is 0.5% (53 rows).</span>
+              </li>
+              <li class="flex items-start gap-2.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-rose-400 mt-2 shrink-0"></span>
+                <span><strong>Data &amp; pKa artifacts:</strong> 1,513 FartDB sour labels were inferred from pKa rather than tasting.</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Right: 3 Target Outcomes -->
+        <div class="lg:col-span-7 flex flex-col justify-between gap-4">
+          <div class="card card-hover rounded-2xl p-5 flex items-start gap-4">
+            <div class="w-10 h-10 rounded-xl bg-blue-500/12 text-blue-400 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            </div>
+            <div>
+              <h4 class="text-base font-bold mb-1">1. Multi-Class 5-Taste Prediction from SMILES</h4>
+              <p class="text-sm leading-relaxed" style="color: var(--text-secondary);">
+                Validate &amp; canonicalize SMILES via RDKit (rejecting invalid strings with <code class="font-mono text-xs text-rose-400">HTTP 422</code>) and classify into <code class="font-mono text-xs text-blue-400">bitter · sour · sweet · umami · undefined</code>.
+              </p>
+            </div>
+          </div>
+
+          <div class="card card-hover rounded-2xl p-5 flex items-start gap-4">
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/12 text-emerald-400 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg>
+            </div>
+            <div>
+              <h4 class="text-base font-bold mb-1">2. Optional 10x SMILES Consensus Voting</h4>
+              <p class="text-sm leading-relaxed" style="color: var(--text-secondary);">
+                When <code class="font-mono text-xs text-emerald-400">use_ensemble: true</code>, generates up to 10 random SMILES variants and reports agreement (<code class="font-mono text-xs">consensus</code> &amp; <code class="font-mono text-xs">vote_count</code>) for ambiguous molecules.
+              </p>
+            </div>
+          </div>
+
+          <div class="card card-hover rounded-2xl p-5 flex items-start gap-4">
+            <div class="w-10 h-10 rounded-xl bg-indigo-500/12 text-indigo-400 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 12h6"/><path d="M12 9v6"/></svg>
+            </div>
+            <div>
+              <h4 class="text-base font-bold mb-1">3. Lean ONNX Runtime + Privacy-Safe Drift Telemetry</h4>
+              <p class="text-sm leading-relaxed" style="color: var(--text-secondary);">
+                Serves an INT8 quantized ONNX model (<code class="font-mono text-xs text-indigo-400">80.03 MB</code>, zero PyTorch) and logs only structural descriptors (<code class="font-mono text-xs">atom_count</code>, <code class="font-mono text-xs">mol_weight</code>) — never proprietary query structures.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 4: 7-STAGE END-TO-END LIFECYCLE (INTERACTIVE)                 -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 1 · Vision & Foundation" data-title="7-Stage End-to-End Lifecycle">
+      <div class="flex flex-wrap items-end justify-between gap-3 mb-6">
+        <div>
+          <div class="text-xs font-mono uppercase tracking-widest text-blue-400 font-semibold mb-1.5">04 · Interactive Blueprint</div>
+          <h2 class="slide-title">7-Stage End-to-End Lifecycle</h2>
+        </div>
+        <span class="text-xs font-medium px-3 py-1 rounded-full card-muted" style="color: var(--text-muted);">
+          Click any stage to inspect details
+        </span>
+      </div>
+
+      <!-- 7 Clickable Nodes -->
+      <div id="lifecycleRow" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 mb-5"></div>
+
+      <!-- Single Clean Detail Panel -->
+      <div id="lifecyclePanel" class="card rounded-2xl p-6 border-l-4 border-l-blue-500"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 5: RESEARCH FOUNDATION — FART / CHEMBERTA                     -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 2 · Research & Data" data-title="Research Foundation — ChemBERTa">
+      <div class="flex flex-wrap items-end justify-between gap-3 mb-6">
+        <div>
+          <div class="text-xs font-mono uppercase tracking-widest text-indigo-400 font-semibold mb-1.5">05 · Research Architecture</div>
+          <h2 class="slide-title">FART: Chemical Language Model (ChemBERTa)</h2>
+        </div>
+        <span class="file-pill">docs/paper_card.md</span>
+      </div>
+
+      <!-- Clean Architecture Flow -->
+      <div class="card rounded-2xl p-6 mb-5">
+        <div class="text-xs font-mono uppercase tracking-wider mb-4" style="color: var(--text-muted);">Model &amp; Inference Architecture</div>
+        <div class="grid grid-cols-1 sm:grid-cols-5 gap-3 items-center">
+          <div class="card-muted rounded-xl p-4 text-center">
+            <div class="text-[11px] font-mono text-blue-400 font-bold mb-1">1 · SMILES</div>
+            <div class="text-sm font-bold">RDKit Molecule</div>
+            <div class="text-xs mt-1" style="color: var(--text-muted);">Canonical / 10x Random</div>
+          </div>
+          <div class="card-muted rounded-xl p-4 text-center">
+            <div class="text-[11px] font-mono text-indigo-400 font-bold mb-1">2 · TOKENIZE</div>
+            <div class="text-sm font-bold">Byte-Level BPE</div>
+            <div class="text-xs mt-1" style="color: var(--text-muted);">52k vocab · max 256</div>
+          </div>
+          <div class="card-muted rounded-xl p-4 text-center">
+            <div class="text-[11px] font-mono text-purple-400 font-bold mb-1">3 · BACKBONE</div>
+            <div class="text-sm font-bold">ChemBERTa (6L)</div>
+            <div class="text-xs mt-1" style="color: var(--text-muted);">768d · 12 heads · 83.5M</div>
+          </div>
+          <div class="card-muted rounded-xl p-4 text-center">
+            <div class="text-[11px] font-mono text-amber-400 font-bold mb-1">4 · CLASSIFY</div>
+            <div class="text-sm font-bold">[CLS] Linear Head</div>
+            <div class="text-xs mt-1" style="color: var(--text-muted);">5 Taste Softmax Logits</div>
+          </div>
+          <div class="rounded-xl p-4 text-center bg-emerald-500/10 border border-emerald-500/25">
+            <div class="text-[11px] font-mono text-emerald-400 font-bold mb-1">5 · SERVE</div>
+            <div class="text-sm font-bold text-emerald-400">INT8 ONNX</div>
+            <div class="text-xs mt-1" style="color: var(--text-secondary);">80.03 MB · No PyTorch</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3 Crisp Benefit Pills -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="card rounded-xl p-4 flex items-center gap-3.5">
+          <div class="w-9 h-9 rounded-lg bg-blue-500/12 text-blue-400 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>
+          </div>
+          <div>
+            <div class="text-sm font-bold">10x SMILES Enumeration</div>
+            <div class="text-xs" style="color: var(--text-muted);">RDKit <code class="font-mono">doRandom=True</code> regularizes syntax</div>
+          </div>
+        </div>
+        <div class="card rounded-xl p-4 flex items-center gap-3.5">
+          <div class="w-9 h-9 rounded-lg bg-emerald-500/12 text-emerald-400 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          </div>
+          <div>
+            <div class="text-sm font-bold">10/10 Consensus Voting</div>
+            <div class="text-xs" style="color: var(--text-muted);">Boosts FartDB accuracy to 91.55% (94% support)</div>
+          </div>
+        </div>
+        <div class="card rounded-xl p-4 flex items-center gap-3.5">
+          <div class="w-9 h-9 rounded-lg bg-purple-500/12 text-purple-400 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          </div>
+          <div>
+            <div class="text-sm font-bold">Dynamic Padding + QInt8</div>
+            <div class="text-xs" style="color: var(--text-muted);">5–8x faster training &amp; fits Render 512 MB RAM</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 6: PAPER BENCHMARKS & 5 UPSTREAM BUG FIXES                    -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 2 · Research & Data" data-title="Paper Table 1 & Upstream Fixes">
+      <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+        <div>
+          <div class="text-xs font-mono uppercase tracking-widest text-indigo-400 font-semibold mb-1.5">06 · Scientific Verification</div>
+          <h2 class="slide-title">Paper Table 1 Targets &amp; 5 Upstream Bug Fixes</h2>
+        </div>
+        <div class="flex gap-1.5">
+          <span class="file-pill">src/model.py</span>
+          <span class="file-pill">src/features.py</span>
+          <span class="file-pill">src/baseline.py</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <!-- Left: Table 1 -->
+        <div class="lg:col-span-6 card rounded-2xl p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <span class="text-xs font-mono uppercase font-bold text-blue-400">FartDB Test Targets (n = 2,254)</span>
+              <span class="text-[11px]" style="color: var(--text-muted);">Zimmermann et al. 2025</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr class="border-b" style="border-color: var(--border-subtle); color: var(--text-muted);">
+                    <th class="py-2 pr-2 font-mono">Model</th>
+                    <th class="py-2 px-2 font-mono">Acc</th>
+                    <th class="py-2 px-2 font-mono">Macro-F1</th>
+                    <th class="py-2 pl-2 font-mono">AUROC</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y" style="border-color: var(--border-subtle);">
+                  <tr>
+                    <td class="py-2.5 pr-2 font-semibold">XGBoost (Morgan FP)</td>
+                    <td class="py-2.5 px-2 font-mono">0.8988</td>
+                    <td class="py-2.5 px-2 font-mono">0.7661</td>
+                    <td class="py-2.5 pl-2 font-mono text-amber-400">0.8520*</td>
+                  </tr>
+                  <tr>
+                    <td class="py-2.5 pr-2 font-semibold">FART Canonical (20 ep)</td>
+                    <td class="py-2.5 px-2 font-mono">0.8860</td>
+                    <td class="py-2.5 px-2 font-mono">0.7118</td>
+                    <td class="py-2.5 pl-2 font-mono">0.9639</td>
+                  </tr>
+                  <tr>
+                    <td class="py-2.5 pr-2 font-semibold">FART Augmented (10x)</td>
+                    <td class="py-2.5 px-2 font-mono">0.8940</td>
+                    <td class="py-2.5 px-2 font-mono">0.7737</td>
+                    <td class="py-2.5 pl-2 font-mono">0.9744</td>
+                  </tr>
+                  <tr class="bg-emerald-500/8">
+                    <td class="py-2.5 pr-2 font-bold text-emerald-400">FART Aug + Confidence (94%)</td>
+                    <td class="py-2.5 px-2 font-mono font-bold text-emerald-400">0.9155</td>
+                    <td class="py-2.5 px-2 font-mono font-bold text-emerald-400">0.7956</td>
+                    <td class="py-2.5 pl-2 font-mono font-bold text-emerald-400">0.9806</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="mt-3 pt-3 border-t text-[11px]" style="border-color: var(--border-subtle); color: var(--text-muted);">
+            *Original notebook passed hard labels to <code class="font-mono">roc_auc_score</code>; probability OvR AUROC is ~0.96.
+          </div>
+        </div>
+
+        <!-- Right: 5 Fixes -->
+        <div class="lg:col-span-6 card rounded-2xl p-5">
+          <div class="text-xs font-mono uppercase font-bold text-emerald-400 mb-3">5 Upstream Notebook Bugs Fixed in Repo</div>
+          <ul class="space-y-2.5 text-xs leading-relaxed" style="color: var(--text-secondary);">
+            <li class="flex items-start gap-2.5">
+              <span class="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 font-mono font-bold shrink-0">01</span>
+              <span><strong>4x Augmentation Duplication Bug:</strong> Fixed Cell 5 <code class="font-mono">for taste</code> loop in <code class="font-mono">augment_dataframe()</code> so each molecule expands cleanly once.</span>
+            </li>
+            <li class="flex items-start gap-2.5">
+              <span class="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-400 font-mono font-bold shrink-0">02</span>
+              <span><strong>Undefined <code class="font-mono">CustomTrainer</code>:</strong> Implemented explicit <code class="font-mono">WeightedTrainer</code> in <code class="font-mono">src/model.py</code> behind <code class="font-mono">train.class_weights</code>.</span>
+            </li>
+            <li class="flex items-start gap-2.5">
+              <span class="px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-400 font-mono font-bold shrink-0">03</span>
+              <span><strong>LR Mismatch (<code class="font-mono">5e-5</code> vs <code class="font-mono">1e-5</code>):</strong> Exposed explicit <code class="font-mono">train.lr</code> in <code class="font-mono">params.yaml</code> rather than relying on HF Trainer defaults.</span>
+            </li>
+            <li class="flex items-start gap-2.5">
+              <span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 font-mono font-bold shrink-0">04</span>
+              <span><strong>Hard-Label Tree AUROC:</strong> <code class="font-mono">src/baseline.py</code> uses <code class="font-mono">predict_proba()</code> for honest One-vs-Rest AUROC.</span>
+            </li>
+            <li class="flex items-start gap-2.5">
+              <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-mono font-bold shrink-0">05</span>
+              <span><strong>Split Label-Encoder Risk:</strong> Replaced per-split <code class="font-mono">LabelEncoder</code> with fixed canonical <code class="font-mono">TASTE_LABELS</code>.</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 7: 4 BENCHMARK DATASETS & MATTERS ARISING (INTERACTIVE)       -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 2 · Research & Data" data-title="Datasets & Matters Arising">
+      <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+        <div>
+          <div class="text-xs font-mono uppercase tracking-widest text-indigo-400 font-semibold mb-1.5">07 · Domain &amp; Critique</div>
+          <h2 class="slide-title">4 Dataset Modes &amp; 2026 <span class="italic">Matters Arising</span></h2>
+        </div>
+        <span class="text-xs font-medium px-3 py-1 rounded-full card-muted" style="color: var(--text-muted);">
+          Select a <code class="font-mono text-blue-400">data.source</code> mode
+        </span>
+      </div>
+
+      <!-- 4 Interactive Dataset Tabs -->
+      <div id="datasetTabs" class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5"></div>
+
+      <!-- Active Dataset Panel -->
+      <div id="datasetPanel" class="card rounded-2xl p-6"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 8: DATA PREPARATION & FEATURE PIPELINE                        -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 2 · Research & Data" data-title="Data Prep & Feature Pipeline">
+      <div class="flex flex-wrap items-end justify-between gap-3 mb-7">
+        <div>
+          <div class="text-xs font-mono uppercase tracking-widest text-indigo-400 font-semibold mb-1.5">08 · Data Engineering</div>
+          <h2 class="slide-title">Data Preparation &amp; Branching Featurization</h2>
+        </div>
+        <span class="file-pill">Config centralized in params.yaml</span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div class="card rounded-2xl p-5 flex flex-col justify-between">
+          <div>
+            <div class="font-mono text-xs font-bold text-blue-400 mb-2">STEP 1</div>
+            <h3 class="text-base font-extrabold mb-1.5">Ingest &amp; Normalize</h3>
+            <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">
+              Fetch FartDB, sanitized, or alternate CSVs (or offline <code class="font-mono">sample</code>) and unify <code class="font-mono">smiles</code>, <code class="font-mono">standardized_smiles</code>, and lowercase <code class="font-mono">label</code>.
+            </p>
+          </div>
+          <div class="mt-4"><span class="file-pill">src/prepare.py</span></div>
+        </div>
+
+        <div class="card rounded-2xl p-5 flex flex-col justify-between">
+          <div>
+            <div class="font-mono text-xs font-bold text-indigo-400 mb-2">STEP 2</div>
+            <h3 class="text-base font-extrabold mb-1.5">Leak-Free Splits</h3>
+            <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">
+              Uses official FartDB splits, stratified 70/15/15 splits, or <code class="font-mono">InChiKey</code> exclusion on <code class="font-mono">fart_alt</code> to prevent molecule overlap.
+            </p>
+          </div>
+          <div class="mt-4"><span class="file-pill">data/prepared/*.csv</span></div>
+        </div>
+
+        <div class="card rounded-2xl p-5 flex flex-col justify-between">
+          <div>
+            <div class="font-mono text-xs font-bold text-purple-400 mb-2">STEP 3</div>
+            <h3 class="text-base font-extrabold mb-1.5">Dual Featurization</h3>
+            <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">
+              <strong>Baseline:</strong> 1024-bit Morgan fingerprints (<code class="font-mono">r=2</code>).<br/>
+              <strong>FART:</strong> up to 10x unique RDKit random SMILES + ChemBERTa BPE tokens.
+            </p>
+          </div>
+          <div class="mt-4"><span class="file-pill">src/features.py</span></div>
+        </div>
+
+        <div class="card rounded-2xl p-5 flex flex-col justify-between">
+          <div>
+            <div class="font-mono text-xs font-bold text-emerald-400 mb-2">STEP 4</div>
+            <h3 class="text-base font-extrabold mb-1.5">Dynamic Collator</h3>
+            <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">
+              Tokenizes with <code class="font-mono">max_length: 256</code> and pads per batch dynamically via <code class="font-mono">DataCollatorWithPadding</code> for 5–8x faster training.
+            </p>
+          </div>
+          <div class="mt-4"><span class="file-pill">src/train.py</span></div>
+        </div>
+      </div>
+
+      <div class="card-muted rounded-xl px-5 py-3.5 text-xs flex flex-wrap items-center justify-between gap-2" style="color: var(--text-secondary);">
+        <span>Every dataset switch, SMILES column (<code class="font-mono text-blue-400">canonical | standardized</code>), augmentation factor, and seed is tracked in <code class="font-mono text-blue-400">params.yaml</code>.</span>
+        <span class="file-pill">params.yaml</span>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 9: BASELINE VS CANDIDATE MODEL                                -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 3 · Governance & Serving" data-title="Baseline vs. Candidate Model">
+      <div class="mb-6">
+        <div class="text-xs font-mono uppercase tracking-widest text-emerald-400 font-semibold mb-1.5">09 · Honest Benchmarking</div>
+        <h2 class="slide-title">Baseline vs. FART ChemBERTa (Verified Sample Run)</h2>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-5">
+        <div class="card rounded-2xl p-6 border-t-2 border-t-amber-500 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <span class="inline-block px-2.5 py-0.5 rounded-md bg-amber-500/15 text-amber-400 text-xs font-bold">Baseline Floor</span>
+              <span class="font-mono text-xs text-amber-400">0.58s train</span>
+            </div>
+            <h3 class="text-xl font-extrabold mb-2">XGBoost + 1024-bit Morgan FP</h3>
+            <p class="text-sm leading-relaxed mb-4" style="color: var(--text-secondary);">
+              Tree baseline matching Paper Table 1 (with optional val grid tuning &amp; RandomForest support). Strong sanity check on sanitized data.
+            </p>
+            <div class="grid grid-cols-3 gap-2 mb-4">
+              <div class="card-muted rounded-xl p-2.5 text-center">
+                <div class="text-[10px] font-mono" style="color: var(--text-muted);">ACCURACY</div>
+                <div class="text-sm font-extrabold font-mono text-amber-400">0.9474</div>
+              </div>
+              <div class="card-muted rounded-xl p-2.5 text-center">
+                <div class="text-[10px] font-mono" style="color: var(--text-muted);">MACRO-F1</div>
+                <div class="text-sm font-extrabold font-mono">0.9492</div>
+              </div>
+              <div class="card-muted rounded-xl p-2.5 text-center">
+                <div class="text-[10px] font-mono" style="color: var(--text-muted);">AUROC</div>
+                <div class="text-sm font-extrabold font-mono">0.9850</div>
+              </div>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <span class="file-pill">src/baseline.py</span>
+            <span class="file-pill">metrics/baseline.json</span>
+          </div>
+        </div>
+
+        <div class="card rounded-2xl p-6 border-t-2 border-t-blue-500 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <span class="inline-block px-2.5 py-0.5 rounded-md bg-blue-500/15 text-blue-400 text-xs font-bold">Candidate Model (@champion v3)</span>
+              <span class="font-mono text-xs text-emerald-400">11.46 ms/mol</span>
+            </div>
+            <h3 class="text-xl font-extrabold mb-2">ChemBERTa → INT8 ONNX</h3>
+            <p class="text-sm leading-relaxed mb-4" style="color: var(--text-secondary);">
+              6-layer RoBERTa fine-tuned on SMILES, exported to opset 17 ONNX and dynamically quantized to QInt8 (<code class="font-mono text-xs">80.03 MB</code>).
+            </p>
+            <div class="grid grid-cols-3 gap-2 mb-4">
+              <div class="card-muted rounded-xl p-2.5 text-center">
+                <div class="text-[10px] font-mono" style="color: var(--text-muted);">ACCURACY</div>
+                <div class="text-sm font-extrabold font-mono text-blue-400">0.9474</div>
+              </div>
+              <div class="card-muted rounded-xl p-2.5 text-center">
+                <div class="text-[10px] font-mono" style="color: var(--text-muted);">MACRO-F1</div>
+                <div class="text-sm font-extrabold font-mono text-emerald-400">0.9492</div>
+              </div>
+              <div class="card-muted rounded-xl p-2.5 text-center">
+                <div class="text-[10px] font-mono" style="color: var(--text-muted);">AUROC</div>
+                <div class="text-sm font-extrabold font-mono text-emerald-400">0.9917</div>
+              </div>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <span class="file-pill">src/train.py</span>
+            <span class="file-pill">metrics/eval.json</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-muted rounded-xl p-4 border-l-4 border-l-amber-500 text-sm" style="color: var(--text-secondary);">
+        <strong style="color: var(--text-primary);">Why benchmark against XGBoost?</strong> As <span class="italic">Matters Arising</span> proved, Morgan FP trees are surprisingly competitive—FART must stay within <code class="font-mono text-xs text-amber-400">max_gap_to_baseline: 0.10</code> to pass the gate.
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 10: EVALUATION & PER-TASTE DIAGNOSTICS                        -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 3 · Governance & Serving" data-title="Evaluation & Per-Taste Diagnostics">
+      <div class="flex flex-wrap items-end justify-between gap-3 mb-6">
+        <div>
+          <div class="text-xs font-mono uppercase tracking-widest text-emerald-400 font-semibold mb-1.5">10 · Model Diagnostics</div>
+          <h2 class="slide-title">Evaluate: Macro-F1, AUROC &amp; Per-Taste Report</h2>
+        </div>
+        <div class="flex gap-1.5">
+          <span class="file-pill">src/evaluate.py</span>
+          <span class="file-pill">metrics/per_taste.txt</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-5 card rounded-2xl p-6 flex flex-col justify-between">
+          <div>
+            <div class="text-xs font-mono uppercase font-bold text-blue-400 mb-3">Why Macro Metrics Matter</div>
+            <h3 class="text-lg font-extrabold mb-2">Guarding Minority Classes</h3>
+            <p class="text-sm leading-relaxed mb-4" style="color: var(--text-secondary);">
+              In full FartDB, <code class="font-mono text-xs">sweet</code> makes up 62.9% of molecules while <code class="font-mono text-xs">umami</code> is &lt;0.5%. Accuracy alone hides minority class collapse.
+            </p>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="card-muted rounded-xl p-3">
+                <div class="text-[10px] font-mono" style="color: var(--text-muted);">IMBALANCE-SAFE</div>
+                <div class="text-sm font-extrabold text-emerald-400 mt-0.5">Macro-F1</div>
+              </div>
+              <div class="card-muted rounded-xl p-3">
+                <div class="text-[10px] font-mono" style="color: var(--text-muted);">CALIBRATION</div>
+                <div class="text-sm font-extrabold text-blue-400 mt-0.5">OvR AUROC</div>
+              </div>
+            </div>
+          </div>
+          <div class="mt-4 pt-3 border-t text-xs" style="border-color: var(--border-subtle); color: var(--text-secondary);">
+            Supports <code class="font-mono text-xs">eval.confidence_voting: true</code> (10-SMILES unanimous vote support &amp; accuracy).
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 card rounded-2xl p-6">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-mono uppercase font-bold text-purple-400">Verified Per-Taste Breakdown (Sample Test, n = 38)</span>
+            <span class="font-mono text-xs text-emerald-400 font-bold">Acc 0.9474</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr class="border-b" style="border-color: var(--border-subtle); color: var(--text-muted);">
+                  <th class="py-2 font-mono">Taste Class</th>
+                  <th class="py-2 font-mono">Precision</th>
+                  <th class="py-2 font-mono">Recall</th>
+                  <th class="py-2 font-mono">F1-Score</th>
+                  <th class="py-2 font-mono">OvR AUROC</th>
+                  <th class="py-2 font-mono">n</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y font-mono" style="border-color: var(--border-subtle);">
+                <tr>
+                  <td class="py-2.5 font-sans font-bold">bitter</td>
+                  <td class="py-2.5">0.8000</td>
+                  <td class="py-2.5">1.0000</td>
+                  <td class="py-2.5 text-amber-400">0.8889</td>
+                  <td class="py-2.5">0.9875</td>
+                  <td class="py-2.5">8</td>
+                </tr>
+                <tr>
+                  <td class="py-2.5 font-sans font-bold">sour</td>
+                  <td class="py-2.5">1.0000</td>
+                  <td class="py-2.5">1.0000</td>
+                  <td class="py-2.5 text-emerald-400">1.0000</td>
+                  <td class="py-2.5">1.0000</td>
+                  <td class="py-2.5">7</td>
+                </tr>
+                <tr>
+                  <td class="py-2.5 font-sans font-bold">sweet</td>
+                  <td class="py-2.5">1.0000</td>
+                  <td class="py-2.5">0.7500</td>
+                  <td class="py-2.5 text-amber-400">0.8571</td>
+                  <td class="py-2.5">0.9708</td>
+                  <td class="py-2.5">8</td>
+                </tr>
+                <tr>
+                  <td class="py-2.5 font-sans font-bold">umami</td>
+                  <td class="py-2.5">1.0000</td>
+                  <td class="py-2.5">1.0000</td>
+                  <td class="py-2.5 text-emerald-400">1.0000</td>
+                  <td class="py-2.5">1.0000</td>
+                  <td class="py-2.5">8</td>
+                </tr>
+                <tr>
+                  <td class="py-2.5 font-sans font-bold">undefined</td>
+                  <td class="py-2.5">1.0000</td>
+                  <td class="py-2.5">1.0000</td>
+                  <td class="py-2.5 text-emerald-400">1.0000</td>
+                  <td class="py-2.5">1.0000</td>
+                  <td class="py-2.5">7</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="mt-3 p-2.5 rounded-lg card-muted text-[11px]" style="color: var(--text-muted);">
+            Evaluated directly via <code class="font-mono">Predictor()</code> ONNX Runtime (<code class="font-mono">11.46 ms/mol</code>), feeding into <code class="font-mono">src/gate.py</code>.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 11: RELEASE GATE & MLFLOW REGISTRY (INTERACTIVE)              -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 3 · Governance & Serving" data-title="Release Gate & MLflow Registry">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div>
+          <div class="text-xs font-mono uppercase tracking-widest text-emerald-400 font-semibold mb-1.5">11 · Automated Governance</div>
+          <h2 class="slide-title">Release Gate &amp; MLflow <code class="font-mono text-emerald-400 text-2xl">@champion</code></h2>
+        </div>
+
+        <!-- Interactive Segmented Toggle -->
+        <div class="flex items-center p-1 rounded-xl card">
+          <button id="gatePassBtn" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white transition cursor-pointer">
+            Simulate: PASS (Yes)
+          </button>
+          <button id="gateFailBtn" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer" style="color: var(--text-secondary);">
+            Simulate: FAIL (No)
+          </button>
+        </div>
+      </div>
+
+      <!-- Workflow Diagram -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-5 items-stretch">
+        <div id="gateCandidateCard" class="card rounded-2xl p-5 flex flex-col justify-between transition-all">
+          <div>
+            <div class="font-mono text-[11px] font-bold text-indigo-400 mb-1">CANDIDATE BUNDLE</div>
+            <h3 class="text-base font-extrabold">FART ChemBERTa (ONNX)</h3>
+            <p class="text-xs mt-1.5 leading-relaxed" style="color: var(--text-secondary);">
+              Evaluated on <code class="font-mono">data/prepared/test.csv</code> against floor &amp; XGBoost baseline.
+            </p>
+            <div id="gateCheckList" class="mt-3 space-y-1.5 text-[11px] font-mono">
+              <div class="text-emerald-400">✓ accuracy 0.947 &gt;= 0.70</div>
+              <div class="text-emerald-400">✓ macro_f1 0.949 &gt;= 0.55</div>
+              <div class="text-emerald-400">✓ acc &gt;= baseline (0.947) - 0.10</div>
+            </div>
+          </div>
+          <div id="gateRetryBadge" class="mt-4 hidden px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-400 text-xs font-bold">
+            ↺ Exit 1 — Blocks CI &amp; Deploy (Retrain)
+          </div>
+        </div>
+
+        <div id="gateDecisionCard" class="card rounded-2xl p-5 border-2 border-emerald-500 flex flex-col justify-between text-center">
+          <div>
+            <div class="font-mono text-[11px] font-bold uppercase" id="gateDecisionLabel" style="color: #10b981;">RELEASE GATE</div>
+            <h3 class="text-lg font-extrabold mt-1">3 Checks Passed?</h3>
+            <p class="text-xs mt-1.5" style="color: var(--text-secondary);">
+              Enforced deterministically in <code class="font-mono">src/gate.py</code>
+            </p>
+          </div>
+          <div id="gateOutcomePill" class="mt-4 py-1.5 px-3 rounded-lg bg-emerald-500/15 text-emerald-400 font-mono text-xs font-bold">
+            YES → ASSIGN @champion
+          </div>
+        </div>
+
+        <div id="gateMlflowCard" class="card rounded-2xl p-5 flex flex-col justify-between gate-active-pass">
+          <div>
+            <div class="font-mono text-[11px] font-bold text-emerald-400 mb-1">PROMOTED ARTIFACT</div>
+            <h3 class="text-base font-extrabold">MLflow Model Registry</h3>
+            <p class="text-xs mt-1.5 leading-relaxed" style="color: var(--text-secondary);">
+              Registers <code class="font-mono">fart-taste-predictor</code> (v3 <code class="font-mono">@champion</code>) in <code class="font-mono">sqlite:///mlflow.db</code> for Render &amp; HF staging.
+            </p>
+          </div>
+          <div class="mt-4 flex flex-wrap gap-1.5">
+            <span class="file-pill">src/mlflow_model.py</span>
+            <span class="file-pill">deploy/stage.py</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-muted rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span style="color: var(--text-secondary);">Rollback takes seconds: move the <code class="font-mono text-blue-400">@champion</code> alias to a prior version and re-run <code class="font-mono text-blue-400">deploy.push_to_render</code>.</span>
+        <div class="flex gap-1.5">
+          <span class="file-pill">src/gate.py</span>
+          <span class="file-pill">metrics/gate.json</span>
+          <span class="file-pill">docs/runbook.md</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 12: REPRODUCIBILITY: DVC + MLFLOW                             -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 3 · Governance & Serving" data-title="Reproducibility: DVC + MLflow">
+      <div class="mb-7">
+        <div class="text-xs font-mono uppercase tracking-widest text-emerald-400 font-semibold mb-1.5">12 · MLOps Reproducibility</div>
+        <h2 class="slide-title">How DVC and MLflow Complement Each Other</h2>
+        <p class="slide-subtitle mt-1.5">Declarative pipeline caching paired with lightweight SQLite experiment tracking &amp; registry.</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="card rounded-2xl p-6 border-t-2 border-t-purple-500 flex flex-col justify-between">
+          <div>
+            <div class="font-mono text-xs font-bold text-purple-400 mb-1">5-STAGE PIPELINE &amp; DATA CACHE</div>
+            <h3 class="text-xl font-extrabold mb-3">DVC (Data Version Control)</h3>
+            <ul class="space-y-2.5 text-sm mb-5" style="color: var(--text-secondary);">
+              <li>• Defines 5-stage DAG: <code class="font-mono text-xs">prepare → baseline → train → evaluate → gate</code>.</li>
+              <li>• Tracks <code class="font-mono text-xs">params.yaml</code> dependencies—only re-runs affected stages.</li>
+              <li>• Locks dataset &amp; model artifact hashes in <code class="font-mono text-xs">dvc.lock</code>.</li>
+            </ul>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <span class="file-pill">dvc.yaml</span>
+            <span class="file-pill">dvc.lock</span>
+            <span class="file-pill">params.yaml</span>
+            <span class="file-pill">.dvc/</span>
+          </div>
+        </div>
+
+        <div class="card rounded-2xl p-6 border-t-2 border-t-blue-500 flex flex-col justify-between">
+          <div>
+            <div class="font-mono text-xs font-bold text-blue-400 mb-1">EXPERIMENT &amp; ALIAS REGISTRY</div>
+            <h3 class="text-xl font-extrabold mb-3">MLflow (<code class="font-mono text-base">sqlite:///mlflow.db</code>)</h3>
+            <ul class="space-y-2.5 text-sm mb-5" style="color: var(--text-secondary);">
+              <li>• Zero-server local SQLite tracking URI (<code class="font-mono text-xs">src/tracking.py</code>).</li>
+              <li>• Logs per-epoch loss/F1, XGBoost comparisons &amp; eval latency.</li>
+              <li>• Packages <code class="font-mono text-xs">FartTasteModel</code> pyfunc &amp; manages <code class="font-mono text-xs">@champion</code> alias.</li>
+            </ul>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <span class="file-pill">src/tracking.py</span>
+            <span class="file-pill">src/mlflow_model.py</span>
+            <span class="file-pill">mlflow.db</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 13: INFERENCE SERVICE ARCHITECTURE — FASTAPI + ONNX           -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 3 · Governance & Serving" data-title="Inference Service — FastAPI + ONNX">
+      <div class="mb-6">
+        <div class="text-xs font-mono uppercase tracking-widest text-emerald-400 font-semibold mb-1.5">13 · Online Serving</div>
+        <h2 class="slide-title">PyTorch-Free Serving Architecture (FastAPI + ONNX)</h2>
+      </div>
+
+      <!-- Horizontal System Flow -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+        <div class="card rounded-xl p-4">
+          <div class="font-mono text-[11px] font-bold text-blue-400 mb-1">1. VALIDATE</div>
+          <div class="text-sm font-extrabold">RDKit SMILES Gate</div>
+          <div class="text-xs mt-1" style="color: var(--text-muted);">Canonicalize or HTTP 422</div>
+        </div>
+        <div class="card rounded-xl p-4">
+          <div class="font-mono text-[11px] font-bold text-emerald-400 mb-1">2. TOKENIZE</div>
+          <div class="text-sm font-extrabold">Rust <code class="font-mono text-xs">tokenizers</code></div>
+          <div class="text-xs mt-1 font-mono text-emerald-400">0.x &amp; 1.0+ compatible</div>
+        </div>
+        <div class="card rounded-xl p-4">
+          <div class="font-mono text-[11px] font-bold text-purple-400 mb-1">3. PREDICT</div>
+          <div class="text-sm font-extrabold">ONNX Runtime (CPU)</div>
+          <div class="text-xs mt-1 font-mono text-purple-400">src/predictor.py</div>
+        </div>
+        <div class="card rounded-xl p-4">
+          <div class="font-mono text-[11px] font-bold text-amber-400 mb-1">4. TELEMETRY</div>
+          <div class="text-sm font-extrabold">Log Structural Stats</div>
+          <div class="text-xs mt-1" style="color: var(--text-muted);">logs/predictions.jsonl</div>
+        </div>
+      </div>
+
+      <!-- 4 Crisp Endpoint Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="card rounded-2xl p-5 border-t-2 border-t-blue-500">
+          <div class="font-mono text-xs font-bold text-blue-400 mb-1.5">GET /</div>
+          <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">
+            Interactive web UI with 5 sample tastant buttons &amp; 10x consensus voting checkbox.
+          </p>
+        </div>
+        <div class="card rounded-2xl p-5 border-t-2 border-t-emerald-500">
+          <div class="font-mono text-xs font-bold text-emerald-400 mb-1.5">POST /predict</div>
+          <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">
+            Returns <code class="font-mono">taste</code>, <code class="font-mono">confidence</code>, 5 probabilities, <code class="font-mono">top_k</code>, consensus votes &amp; <code class="font-mono">model_run_id</code>.
+          </p>
+        </div>
+        <div class="card rounded-2xl p-5 border-t-2 border-t-indigo-500">
+          <div class="font-mono text-xs font-bold text-indigo-400 mb-1.5">GET /health</div>
+          <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">
+            Render health probe returning <code class="font-mono">status</code>, <code class="font-mono">model_run_id</code>, and 5 taste labels.
+          </p>
+        </div>
+        <div class="card rounded-2xl p-5 border-t-2 border-t-purple-500">
+          <div class="font-mono text-xs font-bold text-purple-400 mb-1.5">GET /docs</div>
+          <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">
+            Auto-generated FastAPI Swagger UI backed by Pydantic <code class="font-mono">MoleculeRequest</code> validation.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 14: LIVE INFERENCE DEMO (INTERACTIVE)                         -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 3 · Governance & Serving" data-title="Live Inference Demo">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <div class="text-xs font-mono uppercase tracking-widest text-emerald-400 font-semibold mb-1">14 · Interactive Simulator (Verified Model Outputs)</div>
+          <h2 class="slide-title">Live ONNX Inference Demo</h2>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <div class="flex items-center p-1 rounded-xl card">
+            <button id="demoSingleBtn" type="button" class="px-3 py-1 rounded-lg text-xs font-bold bg-blue-600 text-white transition cursor-pointer">
+              Single SMILES
+            </button>
+            <button id="demoEnsBtn" type="button" class="px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer" style="color: var(--text-secondary);">
+              10x Consensus
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <!-- Left: 5 Clickable Sample Molecules -->
+        <div id="demoMolList" class="lg:col-span-5 flex flex-col justify-between gap-2"></div>
+
+        <!-- Right: Live JSON + Animated 5-Taste Bars -->
+        <div class="lg:col-span-7 card rounded-2xl p-5 flex flex-col justify-between gap-3.5">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold">5-Taste Probability Distribution</span>
+              <span id="demoStatus" class="font-mono text-xs text-emerald-400 font-semibold">200 OK · 10/10 consensus</span>
+            </div>
+            <div id="demoBars" class="space-y-2"></div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <div class="text-[11px] font-mono mb-1" style="color: var(--text-muted);">POST /predict (Request)</div>
+              <pre id="demoReq" class="code-box rounded-xl p-3 text-[11px] leading-snug overflow-x-auto"></pre>
+            </div>
+            <div>
+              <div class="text-[11px] font-mono mb-1" style="color: var(--text-muted);">JSON Response (run 706fbb71)</div>
+              <pre id="demoResp" class="code-box rounded-xl p-3 text-[11px] leading-snug overflow-x-auto text-emerald-300"></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 15: TESTING & CONTAINERIZATION                                -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 4 · Production & Operations" data-title="Testing & Containerization">
+      <div class="mb-7">
+        <div class="text-xs font-mono uppercase tracking-widest text-amber-400 font-semibold mb-1.5">15 · Production Hardening</div>
+        <h2 class="slide-title">Automated Testing &amp; PyTorch-Free Container</h2>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="card rounded-2xl p-6 border-t-2 border-t-blue-500 flex flex-col justify-between">
+          <div>
+            <div class="font-mono text-xs font-bold text-blue-400 mb-1">VERIFICATION (RUFF + 19 PYTEST)</div>
+            <h3 class="text-xl font-extrabold mb-3">Correctness &amp; Parity Gates</h3>
+            <ul class="space-y-2.5 text-sm mb-5" style="color: var(--text-secondary);">
+              <li>• <strong>Unit &amp; Import Guards (10 tests):</strong> SMILES canonicalization, augmentation fix, Morgan FPs, zero heavy imports, <code class="font-mono text-xs">tokenizers 1.0+</code> loader.</li>
+              <li>• <strong>API &amp; Behavioural (9 tests):</strong> <code class="font-mono text-xs">/health</code>, <code class="font-mono text-xs">/predict</code> telemetry, HTTP <code class="font-mono text-xs">422</code> checks, classic tastants (Sucrose, Caffeine, Citric Acid, L-Glutamate).</li>
+              <li>• <strong>ONNX-vs-PyTorch Parity:</strong> <code class="font-mono text-xs">test_onnx_matches_pytorch</code> verifies quantized ONNX probabilities match HuggingFace weights.</li>
+            </ul>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <span class="file-pill">tests/test_features_model.py</span>
+            <span class="file-pill">tests/test_api.py</span>
+          </div>
+        </div>
+
+        <div class="card rounded-2xl p-6 border-t-2 border-t-indigo-500 flex flex-col justify-between">
+          <div>
+            <div class="font-mono text-xs font-bold text-indigo-400 mb-1">PACKAGING (DOCKER · SLIM IMAGE)</div>
+            <h3 class="text-xl font-extrabold mb-3">PyTorch-Free Serving Image</h3>
+            <ul class="space-y-2.5 text-sm mb-5" style="color: var(--text-secondary);">
+              <li>• Separates lean serving deps (<code class="font-mono text-xs">requirements-serve.txt</code>: 7 packages) from training (<code class="font-mono text-xs">torch</code>, <code class="font-mono text-xs">transformers</code>, <code class="font-mono text-xs">dvc</code>, <code class="font-mono text-xs">evidently</code>).</li>
+              <li>• Installs Debian RDKit runtime libs (<code class="font-mono text-xs">libxrender1</code>, <code class="font-mono text-xs">libxext6</code>, <code class="font-mono text-xs">libexpat1</code>), runs as non-root <code class="font-mono text-xs">user</code>, binds <code class="font-mono text-xs">${PORT:-7860}</code>.</li>
+              <li>• <code class="font-mono text-xs">.dockerignore</code> excludes raw data, PyTorch weights (<code class="font-mono text-xs">models/hf_model</code>), &amp; MLflow logs.</li>
+            </ul>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <span class="file-pill">Dockerfile</span>
+            <span class="file-pill">.dockerignore</span>
+            <span class="file-pill">requirements-serve.txt</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 16: CI/CD & CLOUD DEPLOYMENT                                  -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 4 · Production & Operations" data-title="CI/CD & Render Deployment">
+      <div class="mb-6">
+        <div class="text-xs font-mono uppercase tracking-widest text-amber-400 font-semibold mb-1.5">16 · Automated Delivery</div>
+        <h2 class="slide-title">CI/CD, Auto-Quantization &amp; Render Deploy</h2>
+      </div>
+
+      <!-- 5-Stage Horizontal Diagram -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-5">
+        <div class="card rounded-2xl p-4 border-t-2 border-t-slate-400">
+          <div class="font-mono text-[11px] font-bold" style="color: var(--text-muted);">1. SOURCE</div>
+          <div class="text-sm font-extrabold mt-1">GitHub (<code class="font-mono text-xs">main</code>)</div>
+          <p class="text-xs mt-1.5" style="color: var(--text-secondary);">Code, DVC, tests &amp; Dockerfile (<code class="font-mono text-xs">8d2f4a6</code>).</p>
+        </div>
+        <div class="card rounded-2xl p-4 border-t-2 border-t-blue-500">
+          <div class="font-mono text-[11px] font-bold text-blue-400">2. CI PIPELINE</div>
+          <div class="text-sm font-extrabold mt-1">GitHub Actions</div>
+          <p class="text-xs mt-1.5" style="color: var(--text-secondary);">Ruff → unit tests → <code class="font-mono text-xs">dvc repro</code> → API tests → Docker smoke.</p>
+        </div>
+        <div class="card rounded-2xl p-4 border-t-2 border-t-indigo-500">
+          <div class="font-mono text-[11px] font-bold text-indigo-400">3. STAGE</div>
+          <div class="text-sm font-extrabold mt-1">MLflow → QInt8</div>
+          <p class="text-xs mt-1.5" style="color: var(--text-secondary);">Pulls <code class="font-mono text-xs">@champion</code> &amp; quantizes ONNX &lt;95 MB (<code class="font-mono text-xs">80.03 MB</code>).</p>
+        </div>
+        <div class="card rounded-2xl p-4 border-t-2 border-t-purple-500">
+          <div class="font-mono text-[11px] font-bold text-purple-400">4. PUSH BRANCH</div>
+          <div class="text-sm font-extrabold mt-1">Orphan <code class="font-mono text-xs">deploy</code></div>
+          <p class="text-xs mt-1.5" style="color: var(--text-secondary);">Generates <code class="font-mono text-xs">render.yaml</code> &amp; pushes (<code class="font-mono text-xs">07b0c76</code>).</p>
+        </div>
+        <div class="card rounded-2xl p-4 border-t-2 border-t-emerald-500">
+          <div class="font-mono text-[11px] font-bold text-emerald-400">5. LIVE CLOUD</div>
+          <div class="text-sm font-extrabold mt-1">Render Docker</div>
+          <p class="text-xs mt-1.5" style="color: var(--text-secondary);">Free plan, <code class="font-mono text-xs">/health</code> probe &amp; autoDeployTrigger.</p>
+        </div>
+      </div>
+
+      <div class="card rounded-2xl p-4 border-l-4 border-l-emerald-500 mb-4 text-xs" style="color: var(--text-secondary);">
+        <strong style="color: var(--text-primary);">Production Lesson Caught on Render:</strong> Render installed newly released <code class="font-mono text-emerald-400">tokenizers==1.0.0</code>, which removed <code class="font-mono">enable_truncation()</code>. We upgraded <code class="font-mono text-blue-400">src/predictor.py</code> to handle both <code class="font-mono">0.x</code> and <code class="font-mono">1.0+</code> (<code class="font-mono">Truncation</code>/<code class="font-mono">Padding</code> + <code class="font-mono">compile()</code>).
+      </div>
+
+      <div class="card-muted rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span style="color: var(--text-secondary);">Includes optional Hugging Face Docker Spaces path (<code class="font-mono text-blue-400">deploy/push_to_space.py</code>).</span>
+        <div class="flex flex-wrap gap-1.5">
+          <span class="file-pill">.github/workflows/ci.yml</span>
+          <span class="file-pill">deploy/stage.py</span>
+          <span class="file-pill">deploy/push_to_render.py</span>
+          <span class="file-pill">deploy/push_to_space.py</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 17: OPERATE & MONITOR — EVIDENTLY DRIFT                       -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 4 · Production & Operations" data-title="Operate & Monitor (Evidently)">
+      <div class="mb-7">
+        <div class="text-xs font-mono uppercase tracking-widest text-purple-400 font-semibold mb-1.5">17 · Continuous Reliability</div>
+        <h2 class="slide-title">Operate &amp; Monitor — Evidently Chemical Drift</h2>
+      </div>
+
+      <!-- Closed-Loop Operational Diagram -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
+        <div class="card rounded-2xl p-4">
+          <div class="font-mono text-[11px] font-bold text-blue-400">01 · SERVE</div>
+          <div class="text-sm font-extrabold mt-1">Live Traffic</div>
+          <p class="text-xs mt-1" style="color: var(--text-secondary);">SMILES hits <code class="font-mono text-xs">/predict</code> (or <code class="font-mono text-xs">simulate_traffic.py</code>).</p>
+        </div>
+        <div class="card rounded-2xl p-4">
+          <div class="font-mono text-[11px] font-bold text-indigo-400">02 · CAPTURE</div>
+          <div class="text-sm font-extrabold mt-1">Structural Logs</div>
+          <p class="text-xs mt-1" style="color: var(--text-secondary);">Logs <code class="font-mono text-xs">smiles_length</code>, <code class="font-mono text-xs">atom_count</code>, <code class="font-mono text-xs">mol_weight</code>, <code class="font-mono text-xs">confidence</code>, <code class="font-mono text-xs">taste</code>.</p>
+        </div>
+        <div class="card rounded-2xl p-4 border-t-2 border-t-rose-500">
+          <div class="font-mono text-[11px] font-bold text-rose-400">03 · ANALYZE</div>
+          <div class="text-sm font-extrabold mt-1">Evidently Preset</div>
+          <p class="text-xs mt-1" style="color: var(--text-secondary);">Compares live tail vs. <code class="font-mono text-xs">test.csv</code> into <code class="font-mono text-xs">reports/drift.html</code>.</p>
+        </div>
+        <div class="card rounded-2xl p-4 border-t-2 border-t-amber-500">
+          <div class="font-mono text-[11px] font-bold text-amber-400">04 · DECIDE</div>
+          <div class="text-sm font-extrabold mt-1"><code class="font-mono text-xs">--fail-on-drift</code></div>
+          <p class="text-xs mt-1" style="color: var(--text-secondary);">Exits 1 if ≥50% of 5 columns drift (<code class="font-mono text-xs">p &lt; 0.05</code>, e.g. peptides).</p>
+        </div>
+        <div class="card rounded-2xl p-4 border-t-2 border-t-emerald-500">
+          <div class="font-mono text-[11px] font-bold text-emerald-400">05 · CLOSE LOOP</div>
+          <div class="text-sm font-extrabold mt-1">Retrain &amp; Gate</div>
+          <p class="text-xs mt-1" style="color: var(--text-secondary);">Curate data / <code class="font-mono text-xs">fart_sanitized</code>, re-run DVC, promote <code class="font-mono text-xs">@champion</code>.</p>
+        </div>
+      </div>
+
+      <div class="card-muted rounded-xl px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <span style="color: var(--text-secondary);"><strong>Privacy &amp; Safety:</strong> Proprietary query SMILES are never persisted—only RDKit structural descriptors &amp; predictions are logged.</span>
+        <div class="flex flex-wrap gap-1.5">
+          <span class="file-pill">monitoring/drift_report.py</span>
+          <span class="file-pill">monitoring/simulate_traffic.py</span>
+          <span class="file-pill">reports/drift.html</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 18: COLAB REPRODUCTION & EXECUTION WORKFLOW (INTERACTIVE)     -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 5 · Execution & Toolchain" data-title="Colab & Execution Workflow">
+      <div class="flex flex-wrap items-end justify-between gap-3 mb-6">
+        <div>
+          <div class="text-xs font-mono uppercase tracking-widest text-purple-400 font-semibold mb-1.5">18 · Execution Plan</div>
+          <h2 class="slide-title">Colab Reproduction &amp; Delivery Workflow</h2>
+        </div>
+        <span class="text-xs font-medium px-3 py-1 rounded-full card-muted" style="color: var(--text-muted);">
+          Select any step to inspect commands &amp; deliverables
+        </span>
+      </div>
+
+      <!-- 5-Tab Horizontal Selector -->
+      <div id="workshopTabs" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mb-5"></div>
+
+      <!-- Focused Checklist Card -->
+      <div id="workshopPanel" class="card rounded-2xl p-6"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 19: REPOSITORY BLUEPRINT (INTERACTIVE FILTER)                 -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 5 · Execution & Toolchain" data-title="Repository Blueprint">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div>
+          <div class="text-xs font-mono uppercase tracking-widest text-purple-400 font-semibold mb-1">19 · Codebase Map</div>
+          <h2 class="slide-title">Repository Blueprint</h2>
+        </div>
+        <div id="repoFilterBar" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <div id="repoCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SLIDE 20: OPEN-SOURCE TOOLCHAIN & CLOSING                           -->
+    <!-- =================================================================== -->
+    <section class="slide" data-chapter="Chapter 5 · Execution & Toolchain" data-title="Open-Source Toolchain & Closing">
+      <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+        <div>
+          <div class="text-xs font-mono uppercase tracking-widest text-emerald-400 font-semibold mb-1">20 · 100% Open-Source Stack</div>
+          <h2 class="slide-title">End-to-End Production Toolchain</h2>
+        </div>
+      </div>
+
+      <!-- 2x5 Grid of 10 Tools -->
+      <div id="toolchainBento" class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-5"></div>
+
+      <!-- Closing Banner -->
+      <div class="card rounded-2xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4 border-l-4 border-l-emerald-500">
+        <div>
+          <div class="text-xs font-mono uppercase tracking-widest text-emerald-400 font-bold">FART MLOps · Paper-to-Production Chemical Language Model</div>
+          <div class="text-sm sm:text-base font-extrabold mt-0.5">
+            Research → Build → Deploy → Operate
+          </div>
+        </div>
+        <div class="flex items-center gap-2.5 shrink-0">
+          <button id="restartBtn" type="button" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition cursor-pointer">
+            ↺ Restart Presentation
+          </button>
+          <button id="openGridEndBtn" type="button" class="px-4 py-2 rounded-xl card hover:border-blue-500/50 text-xs font-bold transition cursor-pointer">
+            View All 20 Slides
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- FIXED BOTTOM CONTROL BAR (60px)                                       -->
+  <!-- ===================================================================== -->
+  <footer class="chrome-bar fixed bottom-0 left-0 right-0 h-15 z-40 border-t px-4 sm:px-6 py-2.5 flex items-center justify-between gap-4">
+    <!-- Prev / Next -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="prevBtn" type="button" title="Previous Slide (Left Arrow)" class="w-9 h-9 rounded-xl card flex items-center justify-center hover:border-blue-500/50 cursor-pointer">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <button id="nextBtn" type="button" title="Next Slide (Right Arrow / Space)" class="w-9 h-9 rounded-xl card flex items-center justify-center hover:border-blue-500/50 cursor-pointer">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+    </div>
+
+    <!-- Clickable Thin Progress Bar across all 20 slides -->
+    <div class="flex-1 max-w-2xl flex items-center gap-1" id="progressSegments" role="progressbar" aria-label="Slide Progress"></div>
+
+    <!-- Keyboard Hint + Fullscreen -->
+    <div class="flex items-center gap-2 shrink-0">
+      <span class="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg card-muted text-[11px] font-mono" style="color: var(--text-muted);">
+        ← → Navigate · G Grid · T Theme · F Fullscreen
+      </span>
+      <button id="fsBtn" type="button" title="Toggle Fullscreen (F)" class="w-9 h-9 rounded-xl card flex items-center justify-center hover:border-blue-500/50 cursor-pointer" style="color: var(--text-secondary);">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+      </button>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- 20-SLIDE GRID OVERVIEW MODAL (GROUPED BY CHAPTER)                     -->
+  <!-- ===================================================================== -->
+  <div id="gridModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 sm:p-8 bg-slate-950/75 backdrop-blur-md">
+    <div class="card rounded-3xl p-6 w-full max-w-5xl max-h-[86vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-5 pb-3 border-b" style="border-color: var(--border-subtle);">
+        <div>
+          <h3 class="text-lg font-extrabold">20-Slide Deck Overview</h3>
+          <p class="text-xs mt-0.5" style="color: var(--text-muted);">Grouped by chapter · Click any slide to jump · Press <kbd class="font-mono px-1.5 py-0.5 rounded card-muted">Esc</kbd> to close</p>
+        </div>
+        <button id="closeGridBtn" type="button" class="w-9 h-9 rounded-xl card flex items-center justify-center hover:border-rose-500/50 text-rose-400 cursor-pointer">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="gridBody" class="space-y-5"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION SCRIPT                                                    -->
+  <!-- ===================================================================== -->
+  <script>
+    (function () {
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const total = slides.length;
+      let current = 0;
+
+      // -----------------------------------------------------------------------
+      // 1. THEME TOGGLE (Dark default / Light alabaster)
+      // -----------------------------------------------------------------------
+      const sunSvg = `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>`;
+      const moonSvg = `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
+
+      function syncTheme() {
+        const isDark = document.documentElement.classList.contains('dark');
+        document.getElementById('themeIcon').innerHTML = isDark ? sunSvg : moonSvg;
+      }
+      function toggleTheme() {
+        document.documentElement.classList.toggle('dark');
+        syncTheme();
+      }
+      document.getElementById('themeBtn').addEventListener('click', toggleTheme);
+      syncTheme();
+
+      // -----------------------------------------------------------------------
+      // 2. SLIDE NAVIGATION & PROGRESS BAR
+      // -----------------------------------------------------------------------
+      const progressEl = document.getElementById('progressSegments');
+      const topCounterEl = document.getElementById('topCounter');
+      const chapterBadgeEl = document.getElementById('chapterBadge');
+
+      function buildProgress() {
+        progressEl.innerHTML = '';
+        for (let i = 0; i < total; i++) {
+          const seg = document.createElement('button');
+          seg.type = 'button';
+          seg.title = `Slide ${i + 1}: ${slides[i].dataset.title}`;
+          seg.className = 'flex-1 h-1.5 rounded-full transition-all duration-200 cursor-pointer';
+          seg.addEventListener('click', () => goTo(i));
+          progressEl.appendChild(seg);
+        }
+      }
+
+      function updateUI() {
+        slides.forEach((s, idx) => {
+          s.classList.remove('active', 'prev');
+          if (idx === current) {
+            s.classList.add('active');
+            s.scrollTop = 0;
+          } else if (idx < current) {
+            s.classList.add('prev');
+          }
+        });
+
+        topCounterEl.textContent = `${String(current + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
+        chapterBadgeEl.textContent = slides[current].dataset.chapter;
+
+        Array.from(progressEl.children).forEach((seg, idx) => {
+          if (idx === current) {
+            seg.className = 'flex-1 h-2 rounded-full bg-blue-500 transition-all duration-200 cursor-pointer';
+          } else if (idx < current) {
+            seg.className = 'flex-1 h-1.5 rounded-full bg-blue-500/45 hover:bg-blue-400 transition-all duration-200 cursor-pointer';
+          } else {
+            seg.className = 'flex-1 h-1.5 rounded-full bg-slate-500/25 hover:bg-slate-400/50 transition-all duration-200 cursor-pointer';
+          }
+        });
+      }
+
+      function goTo(idx) {
+        if (idx < 0 || idx >= total) return;
+        current = idx;
+        updateUI();
+      }
+      const next = () => { if (current < total - 1) goTo(current + 1); };
+      const prev = () => { if (current > 0) goTo(current - 1); };
+
+      document.getElementById('prevBtn').addEventListener('click', prev);
+      document.getElementById('nextBtn').addEventListener('click', next);
+      document.getElementById('startCtaBtn').addEventListener('click', () => goTo(1));
+      document.getElementById('brandHomeBtn').addEventListener('click', () => goTo(0));
+      document.getElementById('restartBtn').addEventListener('click', () => goTo(0));
+
+      // -----------------------------------------------------------------------
+      // 3. GRID OVERVIEW MODAL (GROUPED BY CHAPTER)
+      // -----------------------------------------------------------------------
+      const gridModal = document.getElementById('gridModal');
+      const gridBody = document.getElementById('gridBody');
+
+      function openGrid() {
+        const chapters = {};
+        slides.forEach((s, idx) => {
+          const ch = s.dataset.chapter;
+          if (!chapters[ch]) chapters[ch] = [];
+          chapters[ch].push({ idx, title: s.dataset.title });
+        });
+
+        gridBody.innerHTML = '';
+        Object.entries(chapters).forEach(([chName, items]) => {
+          const sec = document.createElement('div');
+          sec.innerHTML = `<div class="text-xs font-mono uppercase tracking-wider font-bold text-blue-400 mb-2.5">${chName}</div>`;
+          const row = document.createElement('div');
+          row.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5';
+          items.forEach(({ idx, title }) => {
+            const isCur = idx === current;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `text-left p-3 rounded-xl border transition cursor-pointer ${
+              isCur ? 'bg-blue-500/15 border-blue-500' : 'card-muted hover:border-blue-400/50'
+            }`;
+            btn.innerHTML = `
+              <div class="font-mono text-[11px] font-bold ${isCur ? 'text-blue-400' : 'text-slate-400'}">SLIDE ${String(idx + 1).padStart(2, '0')}</div>
+              <div class="text-xs font-bold mt-1 leading-snug">${title}</div>
+            `;
+            btn.addEventListener('click', () => { goTo(idx); closeGrid(); });
+            row.appendChild(btn);
+          });
+          sec.appendChild(row);
+          gridBody.appendChild(sec);
+        });
+
+        gridModal.classList.remove('hidden');
+        gridModal.classList.add('flex');
+      }
+
+      function closeGrid() {
+        gridModal.classList.add('hidden');
+        gridModal.classList.remove('flex');
+      }
+
+      document.getElementById('gridBtn').addEventListener('click', openGrid);
+      document.getElementById('openGridEndBtn').addEventListener('click', openGrid);
+      document.getElementById('closeGridBtn').addEventListener('click', closeGrid);
+      gridModal.addEventListener('click', (e) => { if (e.target === gridModal) closeGrid(); });
+
+      // -----------------------------------------------------------------------
+      // 4. FULLSCREEN, KEYBOARD & TOUCH SWIPE
+      // -----------------------------------------------------------------------
+      function toggleFullscreen() {
+        try {
+          if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+          else document.exitFullscreen();
+        } catch (err) { /* ignore sandbox restrictions */ }
+      }
+      document.getElementById('fsBtn').addEventListener('click', toggleFullscreen);
+
+      document.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        const gridOpen = !gridModal.classList.contains('hidden');
+
+        if (e.key === 'Escape' && gridOpen) { closeGrid(); return; }
+        if (e.key === 'g' || e.key === 'G') { gridOpen ? closeGrid() : openGrid(); return; }
+        if (e.key === 't' || e.key === 'T') { toggleTheme(); return; }
+        if (e.key === 'f' || e.key === 'F') { toggleFullscreen(); return; }
+        if (gridOpen) return;
+
+        if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+          e.preventDefault(); next();
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+          e.preventDefault(); prev();
+        } else if (e.key === 'Home') {
+          e.preventDefault(); goTo(0);
+        } else if (e.key === 'End') {
+          e.preventDefault(); goTo(total - 1);
+        }
+      });
+
+      let startX = 0;
+      document.getElementById('stage').addEventListener('touchstart', (e) => {
+        startX = e.changedTouches[0].screenX;
+      }, { passive: true });
+      document.getElementById('stage').addEventListener('touchend', (e) => {
+        const diff = startX - e.changedTouches[0].screenX;
+        if (Math.abs(diff) > 55) diff > 0 ? next() : prev();
+      }, { passive: true });
+
+      buildProgress();
+      updateUI();
+
+      // -----------------------------------------------------------------------
+      // 5. SLIDE 4 INTERACTIVE 7-STAGE LIFECYCLE
+      // -----------------------------------------------------------------------
+      const lifecycle = [
+        { num: '01', name: 'Taste Problem', goal: 'Screen small molecules across 5 taste classes (bitter, sour, sweet, umami, undefined) with calibrated probabilities and 10-SMILES consensus voting.', tools: 'RDKit, Problem Framing', files: ['docs/brief.md', 'data/sample_molecules.csv'] },
+        { num: '02', name: 'Paper & Critique', goal: 'Analyze FART (npj Science of Food 2025) and the 2026 Matters Arising critique; document Table 1 numbers and 5 upstream notebook bugs.', tools: 'Paper Audit, Experiment Spec', files: ['docs/paper_card.md', 'docs/model_card.md'] },
+        { num: '03', name: 'Train & Export', goal: 'Fine-tune ChemBERTa (with optional WeightedTrainer and 10x random SMILES), log epoch curves to MLflow, and export INT8 ONNX (80.03 MB).', tools: 'PyTorch, Transformers, ONNX', files: ['src/model.py', 'src/train.py', 'notebooks/fart_colab_reproduction.ipynb'] },
+        { num: '04', name: 'Pipeline & Gate', goal: 'Run 5-stage DVC pipeline across sample/fart/fart_sanitized/fart_alt, compare against XGBoost Morgan FP, and promote @champion via src/gate.py.', tools: 'DVC, XGBoost, MLflow', files: ['dvc.yaml', 'src/prepare.py', 'src/baseline.py', 'src/gate.py'] },
+        { num: '05', name: 'ONNX FastAPI', goal: 'Serve /, /health, /predict, and /docs using ONNX Runtime + Rust tokenizers (0.x & 1.0+) + RDKit with zero PyTorch dependencies.', tools: 'FastAPI, ONNX Runtime, pytest', files: ['app/main.py', 'src/predictor.py', 'tests/test_api.py'] },
+        { num: '06', name: 'CI/CD & Render', goal: 'Run ruff, 19 pytest tests (incl. ONNX parity), Docker smoke test in GitHub Actions, and push @champion to Render deploy branch.', tools: 'GitHub Actions, Docker, Render', files: ['.github/workflows/ci.yml', 'Dockerfile', 'deploy/stage.py', 'deploy/push_to_render.py'] },
+        { num: '07', name: 'Drift & Retrain', goal: 'Log non-sensitive structural stats (atom_count, mol_weight, confidence) and run Evidently DataDriftPreset to trigger closed-loop retraining.', tools: 'Evidently, DVC, MLflow', files: ['monitoring/simulate_traffic.py', 'monitoring/drift_report.py', 'docs/runbook.md'] }
+      ];
+      let activeStage = 0;
+
+      function renderLifecycle() {
+        const row = document.getElementById('lifecycleRow');
+        row.innerHTML = '';
+        lifecycle.forEach((s, i) => {
+          const sel = i === activeStage;
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `text-left p-3 rounded-xl border transition cursor-pointer ${
+            sel ? 'bg-blue-500/15 border-blue-500 shadow-sm' : 'card hover:border-blue-400/50'
+          }`;
+          b.innerHTML = `
+            <div class="font-mono text-[11px] font-bold ${sel ? 'text-blue-400' : 'text-slate-400'}">${s.num}</div>
+            <div class="text-xs font-extrabold mt-1 leading-tight">${s.name}</div>
+          `;
+          b.addEventListener('click', () => { activeStage = i; renderLifecycle(); });
+          row.appendChild(b);
+        });
+
+        const cur = lifecycle[activeStage];
+        document.getElementById('lifecyclePanel').innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2.5">
+              <span class="px-2.5 py-0.5 rounded-md bg-blue-600 text-white font-mono text-xs font-bold">STAGE ${cur.num}</span>
+              <h3 class="text-lg font-extrabold">${cur.name}</h3>
+            </div>
+            <span class="text-xs font-semibold text-indigo-400">${cur.tools}</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-4" style="color: var(--text-secondary);">${cur.goal}</p>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-semibold mr-1" style="color: var(--text-muted);">Mapped Repo Files:</span>
+            ${cur.files.map(f => `<span class="file-pill">${f}</span>`).join('')}
+          </div>
+        `;
+      }
+      renderLifecycle();
+
+      // -----------------------------------------------------------------------
+      // 6. SLIDE 7 INTERACTIVE 4 BENCHMARK DATASETS
+      // -----------------------------------------------------------------------
+      const datasets = [
+        {
+          key: 'sample',
+          badge: 'CI / OFFLINE',
+          title: 'Sample Molecules',
+          splits: '174 train · 38 val · 38 test (250 total)',
+          color: 'emerald',
+          summary: 'Balanced RDKit-validated dataset (~35 per class in train) generated by scripts/make_sample.py for fast CPU verification and GitHub Actions CI.',
+          findings: [
+            'Combines real iconic tastants (sucrose, caffeine, citric acid, L-glutamate) with clean chemical analogs.',
+            'Completes full 5-stage DVC pipeline (prepare → baseline → train → evaluate → gate) on CPU.',
+            'Powers the @champion v3 smoke bundle currently staged and pushed to Render.'
+          ],
+          files: ['scripts/make_sample.py', 'data/sample_molecules.csv']
+        },
+        {
+          key: 'fart',
+          badge: 'PAPER BENCHMARK',
+          title: 'Official FartDB',
+          splits: '10,517 train · 2,254 val · 2,254 test (15,025 total)',
+          color: 'blue',
+          summary: 'Official train/val/test splits from fart-lab/fart combining ChemTastesDB, FlavorDB, PlantMolecularTasteDB, TAS2R, pKa acids, and umami peptides.',
+          findings: [
+            'Severe class imbalance: sweet = 62.9% (6,612), undefined = 14.1%, bitter = 11.8%, sour = 10.8%, umami = 0.5% (53 train / 6 test).',
+            '871 training rows share a Canonicalized SMILES across multiple taste labels (is_multiclass == 1).',
+            'Paper FART Augmented + Confidence reaches 0.9155 accuracy and 0.7956 Macro-F1 at 94% support.'
+          ],
+          files: ['src/prepare.py', 'docs/brief.md']
+        },
+        {
+          key: 'fart_sanitized',
+          badge: '2026 CRITIQUE',
+          title: 'Matters Arising Clean',
+          splits: '12,486 deduplicated entries (70/15/15 stratified)',
+          color: 'amber',
+          summary: 'Sanitized dataset from Burns, Zheng & Green (npj Science of Food 2026) addressing label noise and split leakage in FartDB.',
+          findings: [
+            'Removes 1,513 sour entries inferred from aqueous pKa (2–7) without human tasting—sour drops to just 31 verified molecules.',
+            'Deduplicates salts, tautomers, and stereoisomers on sanitized InChI to prevent train/test leakage.',
+            'Highlights extreme minority challenge (umami = 43, sour = 31) and strong Morgan FP tree baseline.'
+          ],
+          files: ['src/prepare.py', 'docs/paper_card.md']
+        },
+        {
+          key: 'fart_alt',
+          badge: 'ROBUSTNESS SET',
+          title: 'Alternate Standardization',
+          splits: '14,810 total · 2,237 cleaned test (InChiKey split)',
+          color: 'purple',
+          summary: 'FART authors’ alternate standardization dataset preserving biologically critical stereochemistry and tautomer distinctions.',
+          findings: [
+            'Demonstrates why aggressive standardization erases taste biology (e.g., L- vs D-glutamate umami; aspartame enantiomers sweet vs bitter).',
+            'Supports cross-evaluation via params.yaml -> data.use_alt_test: true.',
+            'Enforces InChiKey-based train/val separation from the 2,237-molecule alternate test set.'
+          ],
+          files: ['src/prepare.py', 'params.yaml']
+        }
+      ];
+      const dsColorMap = {
+        emerald: { tab: 'bg-emerald-500/15 border-emerald-500', text: 'text-emerald-400', border: 'border-l-emerald-500', dot: 'bg-emerald-400' },
+        blue: { tab: 'bg-blue-500/15 border-blue-500', text: 'text-blue-400', border: 'border-l-blue-500', dot: 'bg-blue-400' },
+        amber: { tab: 'bg-amber-500/15 border-amber-500', text: 'text-amber-400', border: 'border-l-amber-500', dot: 'bg-amber-400' },
+        purple: { tab: 'bg-purple-500/15 border-purple-500', text: 'text-purple-400', border: 'border-l-purple-500', dot: 'bg-purple-400' }
+      };
+      let activeDataset = 0;
+
+      function renderDatasets() {
+        const tabs = document.getElementById('datasetTabs');
+        tabs.innerHTML = '';
+        datasets.forEach((d, i) => {
+          const sel = i === activeDataset;
+          const c = dsColorMap[d.color];
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `text-left p-3.5 rounded-xl border transition cursor-pointer ${sel ? c.tab : 'card hover:border-blue-400/50'}`;
+          b.innerHTML = `
+            <div class="font-mono text-[10px] font-bold ${c.text}">${d.badge}</div>
+            <div class="text-xs font-extrabold mt-0.5">${d.key}</div>
+            <div class="text-[11px] mt-0.5 truncate" style="color: var(--text-muted);">${d.title}</div>
+          `;
+          b.addEventListener('click', () => { activeDataset = i; renderDatasets(); });
+          tabs.appendChild(b);
+        });
+
+        const cur = datasets[activeDataset];
+        const c = dsColorMap[cur.color];
+        const panel = document.getElementById('datasetPanel');
+        panel.className = `card rounded-2xl p-6 border-l-4 ${c.border}`;
+        panel.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <span class="font-mono text-xs font-bold uppercase ${c.text}">data.source: ${cur.key}</span>
+              <h3 class="text-xl font-extrabold mt-0.5">${cur.title}</h3>
+            </div>
+            <span class="font-mono text-xs px-3 py-1 rounded-lg card-muted">${cur.splits}</span>
+          </div>
+          <p class="text-sm leading-relaxed mb-4" style="color: var(--text-secondary);">${cur.summary}</p>
+          <ul class="space-y-2 mb-4">
+            ${cur.findings.map(item => `
+              <li class="flex items-start gap-2.5 text-xs leading-relaxed" style="color: var(--text-secondary);">
+                <span class="w-1.5 h-1.5 rounded-full ${c.dot} mt-1.5 shrink-0"></span>
+                <span>${item}</span>
+              </li>
+            `).join('')}
+          </ul>
+          <div class="flex flex-wrap gap-1.5">
+            ${cur.files.map(f => `<span class="file-pill">${f}</span>`).join('')}
+          </div>
+        `;
+      }
+      renderDatasets();
+
+      // -----------------------------------------------------------------------
+      // 7. SLIDE 11 INTERACTIVE RELEASE GATE
+      // -----------------------------------------------------------------------
+      const gatePassBtn = document.getElementById('gatePassBtn');
+      const gateFailBtn = document.getElementById('gateFailBtn');
+      const gateDecisionCard = document.getElementById('gateDecisionCard');
+      const gateDecisionLabel = document.getElementById('gateDecisionLabel');
+      const gateOutcomePill = document.getElementById('gateOutcomePill');
+      const gateMlflowCard = document.getElementById('gateMlflowCard');
+      const gateCandidateCard = document.getElementById('gateCandidateCard');
+      const gateRetryBadge = document.getElementById('gateRetryBadge');
+      const gateCheckList = document.getElementById('gateCheckList');
+
+      function setGate(pass) {
+        if (pass) {
+          gatePassBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white transition cursor-pointer';
+          gateFailBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer';
+          gateFailBtn.style.color = 'var(--text-secondary)';
+          gateDecisionCard.classList.remove('border-rose-500');
+          gateDecisionCard.classList.add('border-emerald-500');
+          gateDecisionLabel.style.color = '#10b981';
+          gateOutcomePill.className = 'mt-4 py-1.5 px-3 rounded-lg bg-emerald-500/15 text-emerald-400 font-mono text-xs font-bold';
+          gateOutcomePill.textContent = 'YES → ASSIGN @champion';
+          gateMlflowCard.classList.add('gate-active-pass');
+          gateMlflowCard.classList.remove('opacity-50');
+          gateCandidateCard.classList.remove('gate-active-fail');
+          gateRetryBadge.classList.add('hidden');
+          gateCheckList.innerHTML = `
+            <div class="text-emerald-400">✓ accuracy 0.947 &gt;= 0.70</div>
+            <div class="text-emerald-400">✓ macro_f1 0.949 &gt;= 0.55</div>
+            <div class="text-emerald-400">✓ acc &gt;= baseline (0.947) - 0.10</div>
+          `;
+        } else {
+          gateFailBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white transition cursor-pointer';
+          gatePassBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer';
+          gatePassBtn.style.color = 'var(--text-secondary)';
+          gateDecisionCard.classList.remove('border-emerald-500');
+          gateDecisionCard.classList.add('border-rose-500');
+          gateDecisionLabel.style.color = '#f43f5e';
+          gateOutcomePill.className = 'mt-4 py-1.5 px-3 rounded-lg bg-rose-500/15 text-rose-400 font-mono text-xs font-bold';
+          gateOutcomePill.textContent = 'NO ↺ BLOCK RELEASE';
+          gateMlflowCard.classList.remove('gate-active-pass');
+          gateMlflowCard.classList.add('opacity-50');
+          gateCandidateCard.classList.add('gate-active-fail');
+          gateRetryBadge.classList.remove('hidden');
+          gateCheckList.innerHTML = `
+            <div class="text-emerald-400">✓ accuracy 0.812 &gt;= 0.70</div>
+            <div class="text-rose-400">✗ macro_f1 0.420 &lt; 0.55 (umami collapsed)</div>
+            <div class="text-rose-400">✗ acc &lt; baseline (0.920) - 0.10</div>
+          `;
+        }
+      }
+      gatePassBtn.addEventListener('click', () => setGate(true));
+      gateFailBtn.addEventListener('click', () => setGate(false));
+
+      // -----------------------------------------------------------------------
+      // 8. SLIDE 14 INTERACTIVE LIVE INFERENCE DEMO (REAL PREDICTOR OUTPUTS)
+      // -----------------------------------------------------------------------
+      const demoMolecules = [
+        {
+          name: 'Caffeine',
+          expected: 'Bitter',
+          smiles: 'Cn1cnc2c1c(=O)n(C)c(=O)n2C',
+          canonical: 'Cn1c(=O)c2c(ncn2C)n(C)c1=O',
+          single: {
+            taste: 'bitter', confidence: 0.9869, consensus: true, votes: '1/1',
+            probs: [
+              { taste: 'bitter', score: 0.9869 }, { taste: 'undefined', score: 0.0051 },
+              { taste: 'umami', score: 0.0042 }, { taste: 'sweet', score: 0.0031 }, { taste: 'sour', score: 0.0008 }
+            ]
+          },
+          ensemble: {
+            taste: 'bitter', confidence: 0.9711, consensus: true, votes: '10/10',
+            probs: [
+              { taste: 'bitter', score: 0.9711 }, { taste: 'umami', score: 0.0118 },
+              { taste: 'undefined', score: 0.0097 }, { taste: 'sweet', score: 0.0061 }, { taste: 'sour', score: 0.0013 }
+            ]
+          }
+        },
+        {
+          name: 'Sucrose',
+          expected: 'Sweet',
+          smiles: 'OC[C@H]1O[C@H](O[C@]2(CO)O[C@H](CO)[C@@H](O)[C@@H]2O)[C@H](O)[C@@H](O)[C@@H]1O',
+          canonical: 'OC[C@H]1O[C@@](CO)(O[C@H]2O[C@H](CO)[C@@H](O)[C@H](O)[C@H]2O)[C@@H](O)[C@@H]1O',
+          single: {
+            taste: 'sweet', confidence: 0.9726, consensus: true, votes: '1/1',
+            probs: [
+              { taste: 'sweet', score: 0.9726 }, { taste: 'bitter', score: 0.0130 },
+              { taste: 'umami', score: 0.0078 }, { taste: 'sour', score: 0.0043 }, { taste: 'undefined', score: 0.0023 }
+            ]
+          },
+          ensemble: {
+            taste: 'sweet', confidence: 0.8176, consensus: true, votes: '10/10',
+            probs: [
+              { taste: 'sweet', score: 0.8176 }, { taste: 'umami', score: 0.0844 },
+              { taste: 'bitter', score: 0.0499 }, { taste: 'sour', score: 0.0383 }, { taste: 'undefined', score: 0.0097 }
+            ]
+          }
+        },
+        {
+          name: 'L-Glutamic Acid',
+          expected: 'Umami',
+          smiles: 'N[C@@H](CCC(=O)O)C(=O)O',
+          canonical: 'N[C@@H](CCC(=O)O)C(=O)O',
+          single: {
+            taste: 'umami', confidence: 0.9787, consensus: true, votes: '1/1',
+            probs: [
+              { taste: 'umami', score: 0.9787 }, { taste: 'sweet', score: 0.0118 },
+              { taste: 'bitter', score: 0.0049 }, { taste: 'sour', score: 0.0035 }, { taste: 'undefined', score: 0.0009 }
+            ]
+          },
+          ensemble: {
+            taste: 'umami', confidence: 0.8278, consensus: true, votes: '10/10',
+            probs: [
+              { taste: 'umami', score: 0.8278 }, { taste: 'sweet', score: 0.0967 },
+              { taste: 'sour', score: 0.0524 }, { taste: 'bitter', score: 0.0189 }, { taste: 'undefined', score: 0.0042 }
+            ]
+          }
+        },
+        {
+          name: 'Citric Acid',
+          expected: 'Sour',
+          smiles: 'OC(=O)CC(O)(CC(=O)O)C(=O)O',
+          canonical: 'O=C(O)CC(O)(CC(=O)O)C(=O)O',
+          single: {
+            taste: 'sour', confidence: 0.7695, consensus: true, votes: '1/1',
+            probs: [
+              { taste: 'sour', score: 0.7695 }, { taste: 'umami', score: 0.1814 },
+              { taste: 'sweet', score: 0.0391 }, { taste: 'bitter', score: 0.0075 }, { taste: 'undefined', score: 0.0025 }
+            ]
+          },
+          ensemble: {
+            taste: 'sour', confidence: 0.4888, consensus: false, votes: '7/10',
+            probs: [
+              { taste: 'sour', score: 0.4888 }, { taste: 'umami', score: 0.3508 },
+              { taste: 'sweet', score: 0.1427 }, { taste: 'bitter', score: 0.0130 }, { taste: 'undefined', score: 0.0047 }
+            ]
+          }
+        },
+        {
+          name: 'Vanillin',
+          expected: 'Undefined / Aroma',
+          smiles: 'COc1cc(C=O)ccc1O',
+          canonical: 'COc1cc(C=O)ccc1O',
+          single: {
+            taste: 'undefined', confidence: 0.4878, consensus: true, votes: '1/1',
+            probs: [
+              { taste: 'undefined', score: 0.4878 }, { taste: 'bitter', score: 0.4786 },
+              { taste: 'sweet', score: 0.0216 }, { taste: 'umami', score: 0.0062 }, { taste: 'sour', score: 0.0059 }
+            ]
+          },
+          ensemble: {
+            taste: 'bitter', confidence: 0.6260, consensus: false, votes: '9/10',
+            probs: [
+              { taste: 'bitter', score: 0.6260 }, { taste: 'undefined', score: 0.3350 },
+              { taste: 'sweet', score: 0.0184 }, { taste: 'umami', score: 0.0148 }, { taste: 'sour', score: 0.0058 }
+            ]
+          }
+        }
+      ];
+      let activeMol = 0;
+      let useEnsemble = false;
+
+      const demoSingleBtn = document.getElementById('demoSingleBtn');
+      const demoEnsBtn = document.getElementById('demoEnsBtn');
+
+      function renderDemo() {
+        if (useEnsemble) {
+          demoEnsBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-blue-600 text-white transition cursor-pointer';
+          demoSingleBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer';
+          demoSingleBtn.style.color = 'var(--text-secondary)';
+        } else {
+          demoSingleBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-blue-600 text-white transition cursor-pointer';
+          demoEnsBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer';
+          demoEnsBtn.style.color = 'var(--text-secondary)';
+        }
+
+        const list = document.getElementById('demoMolList');
+        list.innerHTML = '';
+        demoMolecules.forEach((m, i) => {
+          const sel = i === activeMol;
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `text-left px-3.5 py-2.5 rounded-xl border transition cursor-pointer ${
+            sel ? 'bg-blue-500/12 border-blue-500' : 'card hover:border-blue-400/50'
+          }`;
+          b.innerHTML = `
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold">${m.name}</span>
+              <span class="font-mono text-[10px] font-bold ${sel ? 'text-blue-400' : 'text-slate-400'}">${m.expected.toUpperCase()}</span>
+            </div>
+            <div class="font-mono text-[10px] mt-0.5 truncate" style="color: var(--text-muted);">${m.smiles}</div>
+          `;
+          b.addEventListener('click', () => { activeMol = i; renderDemo(); });
+          list.appendChild(b);
+        });
+
+        const cur = demoMolecules[activeMol];
+        const mode = useEnsemble ? cur.ensemble : cur.single;
+        const statusEl = document.getElementById('demoStatus');
+        statusEl.textContent = `200 OK · votes ${mode.votes} · consensus=${mode.consensus}`;
+        statusEl.className = `font-mono text-xs font-semibold ${mode.consensus ? 'text-emerald-400' : 'text-amber-400'}`;
+
+        document.getElementById('demoReq').textContent = JSON.stringify(
+          { smiles: cur.smiles.length > 34 ? cur.smiles.slice(0, 31) + '...' : cur.smiles, use_ensemble: useEnsemble },
+          null,
+          2
+        );
+        document.getElementById('demoResp').textContent = JSON.stringify(
+          {
+            taste: mode.taste,
+            confidence: mode.confidence,
+            canonical_smiles: cur.canonical.length > 26 ? cur.canonical.slice(0, 23) + '...' : cur.canonical,
+            consensus: mode.consensus,
+            vote_count: Number(mode.votes.split('/')[0]),
+            ensemble_size: Number(mode.votes.split('/')[1]),
+            model_run_id: '706fbb71...'
+          },
+          null,
+          2
+        );
+
+        document.getElementById('demoBars').innerHTML = mode.probs.map((item, idx) => {
+          const pct = Math.max(1, Math.round(item.score * 100));
+          const col = idx === 0 ? 'bg-emerald-500' : idx === 1 ? 'bg-blue-500' : 'bg-indigo-400';
+          return `
+            <div>
+              <div class="flex justify-between text-[11px] font-semibold mb-0.5">
+                <span class="capitalize">${item.taste}</span>
+                <span class="font-mono">${item.score.toFixed(4)} (${(item.score * 100).toFixed(1)}%)</span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-slate-500/20 overflow-hidden">
+                <div class="conf-fill h-full rounded-full ${col}" style="width:${pct}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+      demoSingleBtn.addEventListener('click', () => { useEnsemble = false; renderDemo(); });
+      demoEnsBtn.addEventListener('click', () => { useEnsemble = true; renderDemo(); });
+      renderDemo();
+
+      // -----------------------------------------------------------------------
+      // 9. SLIDE 18 INTERACTIVE COLAB & DELIVERY WORKFLOW
+      // -----------------------------------------------------------------------
+      const workflowColorMap = {
+        blue: { tab: 'bg-blue-500/15 border-blue-500', text: 'text-blue-400', box: 'bg-blue-500/15 text-blue-400' },
+        indigo: { tab: 'bg-indigo-500/15 border-indigo-500', text: 'text-indigo-400', box: 'bg-indigo-500/15 text-indigo-400' },
+        emerald: { tab: 'bg-emerald-500/15 border-emerald-500', text: 'text-emerald-400', box: 'bg-emerald-500/15 text-emerald-400' },
+        amber: { tab: 'bg-amber-500/15 border-amber-500', text: 'text-amber-400', box: 'bg-amber-500/15 text-amber-400' },
+        purple: { tab: 'bg-purple-500/15 border-purple-500', text: 'text-purple-400', box: 'bg-purple-500/15 text-purple-400' }
+      };
+      const days = [
+        { day: 'Step 1', title: 'Setup & Smoke', color: 'blue', items: ['Clone repo & restore Colab/Drive state via scripts/colab_state.py restore', 'Run dvc repro on data.source: sample (~30s CPU) to verify 5-stage DAG', 'Verify ruff check and pytest -q tests/ (19 tests incl. ONNX parity)'] },
+        { day: 'Step 2', title: 'FART Canonical', color: 'indigo', items: ['Set data.source: fart, augmentation: false, train.epochs: 20, lr: 1e-5', 'Fine-tune ChemBERTa on T4 GPU & log epoch loss/F1 curves to MLflow', 'Compare accuracy (0.8860 target) and Macro-F1 against XGBoost Morgan FP'] },
+        { day: 'Step 3', title: 'FART Augmented', color: 'emerald', items: ['Enable features.augmentation: true (10x random SMILES), train.epochs: 2', 'Enable eval.confidence_voting: true for 10/10 unanimous vote evaluation', 'Clear src/gate.py checks & promote passing ONNX model to @champion'] },
+        { day: 'Step 4', title: 'Matters Arising', color: 'amber', items: ['Switch data.source to fart_sanitized (12,486 rows) and fart_alt', 'Inspect impact of removing pKa-inferred sour labels & InChI deduplication', 'Compare XGBoost vs. ChemBERTa side-by-side in MLflow UI'] },
+        { day: 'Step 5', title: 'Ship & Monitor', color: 'purple', items: ['Stage @champion QInt8 ONNX bundle & push to Render (python -m deploy.push_to_render)', 'Simulate normal + drifted molecules via monitoring/simulate_traffic.py --drift', 'Generate Evidently report (reports/drift.html) with --fail-on-drift gate'] }
+      ];
+      let activeDay = 0;
+
+      function renderWorkshop() {
+        const tabs = document.getElementById('workshopTabs');
+        tabs.innerHTML = '';
+        days.forEach((d, i) => {
+          const sel = i === activeDay;
+          const c = workflowColorMap[d.color];
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `text-left p-3.5 rounded-xl border transition cursor-pointer ${sel ? c.tab : 'card hover:border-blue-400/50'}`;
+          b.innerHTML = `
+            <div class="font-mono text-[11px] font-bold ${c.text}">${d.day}</div>
+            <div class="text-xs font-extrabold mt-0.5">${d.title}</div>
+          `;
+          b.addEventListener('click', () => { activeDay = i; renderWorkshop(); });
+          tabs.appendChild(b);
+        });
+
+        const cur = days[activeDay];
+        const c = workflowColorMap[cur.color];
+        document.getElementById('workshopPanel').innerHTML = `
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <span class="font-mono text-xs font-bold uppercase ${c.text}">${cur.day} Focus</span>
+              <h3 class="text-xl font-extrabold mt-0.5">${cur.title}</h3>
+            </div>
+            <span class="font-mono text-xs px-2.5 py-1 rounded-lg card-muted">${(activeDay + 1) * 20}% Complete</span>
+          </div>
+          <ul class="space-y-3">
+            ${cur.items.map(it => `
+              <li class="flex items-start gap-3 text-sm" style="color: var(--text-secondary);">
+                <span class="w-5 h-5 rounded-md ${c.box} flex items-center justify-center shrink-0 mt-0.5">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                </span>
+                <span>${it}</span>
+              </li>
+            `).join('')}
+          </ul>
+        `;
+      }
+      renderWorkshop();
+
+      // -----------------------------------------------------------------------
+      // 10. SLIDE 19 INTERACTIVE REPOSITORY BLUEPRINT
+      // -----------------------------------------------------------------------
+      const repoData = [
+        { cat: 'Training & Data', title: 'src/ — Pipeline, Export & Gate', accent: 'border-t-blue-500', files: ['src/prepare.py', 'src/features.py', 'src/baseline.py', 'src/model.py', 'src/train.py', 'src/evaluate.py', 'src/gate.py', 'src/tracking.py', 'src/mlflow_model.py'] },
+        { cat: 'Training & Data', title: 'DVC, Data & Metrics', accent: 'border-t-indigo-500', files: ['dvc.yaml', 'dvc.lock', 'params.yaml', 'data/sample_molecules.csv', 'scripts/make_sample.py', 'metrics/baseline.json', 'metrics/eval.json', 'metrics/gate.json', 'metrics/per_taste.txt'] },
+        { cat: 'Serving & Tests', title: 'app/ & PyTorch-Free Predictor', accent: 'border-t-emerald-500', files: ['app/main.py', 'src/predictor.py', 'models/serving/model.onnx'] },
+        { cat: 'Serving & Tests', title: 'tests/ — 19 pytest Checks', accent: 'border-t-teal-500', files: ['tests/test_api.py', 'tests/test_features_model.py', 'pyproject.toml'] },
+        { cat: 'CI/CD & Deploy', title: 'Docker, CI & Cloud Deploy', accent: 'border-t-amber-500', files: ['Dockerfile', '.dockerignore', 'requirements-serve.txt', '.github/workflows/ci.yml', 'deploy/stage.py', 'deploy/push_to_render.py', 'deploy/push_to_space.py'] },
+        { cat: 'Monitoring & Docs', title: 'Drift, Docs & Colab Notebooks', accent: 'border-t-purple-500', files: ['monitoring/drift_report.py', 'monitoring/simulate_traffic.py', 'reports/drift.html', 'docs/paper_card.md', 'docs/brief.md', 'docs/model_card.md', 'docs/runbook.md', 'notebooks/fart_colab_reproduction.ipynb', 'scripts/colab_state.py'] }
+      ];
+      const filters = ['All', 'Training & Data', 'Serving & Tests', 'CI/CD & Deploy', 'Monitoring & Docs'];
+      let activeFilter = 'All';
+
+      function renderRepo() {
+        const bar = document.getElementById('repoFilterBar');
+        bar.innerHTML = '';
+        filters.forEach(f => {
+          const sel = f === activeFilter;
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+            sel ? 'bg-blue-600 text-white' : 'card hover:border-blue-400/50'
+          }`;
+          if (!sel) b.style.color = 'var(--text-secondary)';
+          b.textContent = f;
+          b.addEventListener('click', () => { activeFilter = f; renderRepo(); });
+          bar.appendChild(b);
+        });
+
+        const list = activeFilter === 'All' ? repoData : repoData.filter(r => r.cat === activeFilter);
+        document.getElementById('repoCards').innerHTML = list.map(m => `
+          <div class="card rounded-2xl p-4 border-t-2 ${m.accent}">
+            <div class="text-xs font-extrabold mb-2.5">${m.title}</div>
+            <div class="flex flex-wrap gap-1.5">
+              ${m.files.map(f => `<span class="file-pill">${f}</span>`).join('')}
+            </div>
+          </div>
+        `).join('');
+      }
+      renderRepo();
+
+      // -----------------------------------------------------------------------
+      // 11. SLIDE 20 TOOLCHAIN BENTO (2x5 GRID)
+      // -----------------------------------------------------------------------
+      const tools = [
+        { code: 'PT', name: 'PyTorch + HF', role: 'ChemBERTa fine-tuning', color: 'text-amber-400 bg-amber-500/12' },
+        { code: 'RD', name: 'RDKit', role: 'SMILES & 1024-bit Morgan FP', color: 'text-blue-400 bg-blue-500/12' },
+        { code: 'OX', name: 'ONNX Runtime', role: 'INT8 PyTorch-free inference', color: 'text-emerald-400 bg-emerald-500/12' },
+        { code: 'XG', name: 'XGBoost', role: 'Table 1 Morgan FP baseline', color: 'text-indigo-400 bg-indigo-500/12' },
+        { code: 'DV', name: 'DVC', role: '5-stage reproducible DAG', color: 'text-purple-400 bg-purple-500/12' },
+        { code: 'ML', name: 'MLflow', role: 'Metrics & @champion registry', color: 'text-sky-400 bg-sky-500/12' },
+        { code: 'FA', name: 'FastAPI', role: '/predict, /health & /docs', color: 'text-teal-400 bg-teal-500/12' },
+        { code: 'DK', name: 'Docker + CI', role: 'Slim image & GitHub Actions', color: 'text-slate-300 bg-slate-500/15' },
+        { code: 'RN', name: 'Render', role: 'Cloud Docker web service', color: 'text-emerald-400 bg-emerald-500/12' },
+        { code: 'EV', name: 'Evidently', role: 'Structural & confidence drift', color: 'text-rose-400 bg-rose-500/12' }
+      ];
+      document.getElementById('toolchainBento').innerHTML = tools.map(t => `
+        <div class="card card-hover rounded-xl p-3.5 flex flex-col justify-between">
+          <div class="inline-flex w-7 h-7 rounded-lg ${t.color} items-center justify-center font-mono text-xs font-extrabold mb-2">
+            ${t.code}
+          </div>
+          <div>
+            <div class="text-xs font-extrabold">${t.name}</div>
+            <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">${t.role}</div>
+          </div>
+        </div>
+      `).join('');
+    })();
+  </script>
+</body>
+</html>
